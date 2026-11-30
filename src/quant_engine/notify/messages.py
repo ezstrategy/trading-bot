@@ -20,9 +20,11 @@ def _px(x: float | None, digits: int) -> str:
 
 
 def signal_text(s: Signal, symbol: str, lots: float, risk_pct: float, digits: int = 2,
-                expiry_minutes: int = 30, size_note: str = "") -> str:
-    """The signal message."""
+                expiry_minutes: int = 30, size_note: str = "", paper: bool = False) -> str:
+    """The signal message. ``paper``: the account cannot take it (UNSIZABLE / combined-risk limit)."""
     head = "🟢 <b>BUY LIMIT</b>" if s.direction == 1 else "🔴 <b>SELL LIMIT</b>"
+    if paper:
+        head = "📝 <b>PAPER ONLY</b> · " + head
     p = lambda x: _px(x, digits)  # noqa: E731
     tps = [f"<b>TP1:</b> {p(s.tp1)} ({s.r_multiple(s.tp1):.1f}R) close 50%, then stop to breakeven",
            f"<b>TP2:</b> {p(s.tp2)} ({s.r_multiple(s.tp2):.1f}R)"]
@@ -36,7 +38,8 @@ def signal_text(s: Signal, symbol: str, lots: float, risk_pct: float, digits: in
         f"<b>Entry:</b> {p(s.entry)}",
         f"<b>Stop loss:</b> {p(s.stop_loss)}  ({s.risk:.2f} = 1R)",
         *tps,
-        f"<b>Size:</b> {lots:g} lot ({risk_pct:g}% risk)" + (f"  ⚠️ {html.escape(size_note)}" if size_note else ""),
+        (f"<b>Size:</b> not tradable on this account. {html.escape(size_note)}" if paper else
+         f"<b>Size:</b> {lots:g} lot ({risk_pct:g}% risk)" + (f"  ⚠️ {html.escape(size_note)}" if size_note else "")),
         f"<b>Valid for:</b> {expiry_minutes} min (until {(local + pd.Timedelta(minutes=expiry_minutes)):%H:%M} IST)",
         "",
         "<b>Why:</b>",
