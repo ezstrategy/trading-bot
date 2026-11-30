@@ -1,0 +1,77 @@
+# Strategy 2: swingbreak (Happy Gold-inspired M30 swing-high breakout), BUY only.
+# Original implementation, not a copy of any commercial EA.
+# SIGNALS ONLY: nothing here can place, modify or close an order.
+# Spec: project files happygold/SWINGBREAK_SPEC.md, owner decisions 2026-11-30.
+# Changing any rule below means a new `version` (rulebook rule 18).
+
+version: "1.0.0"
+symbol: XAUUSD
+execution_mode: signals_only        # validator rejects anything else
+direction: buy_only                 # validator rejects anything else
+manual_approval_required: true      # validator rejects false
+# off   = nothing runs
+# paper = signals generated from live MT5 data and stored; NOT sent to Telegram (default)
+mode: paper
+
+swings:
+  left: 12                          # completed M30 candles left of the swing candle
+  right: 12                         # completed M30 candles right of it; swing known only after the 12th closes
+  tie_rule: first_of_plateau        # first_of_plateau | strict (strict drops equal-high plateaus)
+  min_depth_atr: 0.0                # optional ZigZag-style depth inside the right window; 0 = off
+  reject_on_data_gap: true          # a missing in-session M30 inside the window = no swing
+  # Owner decision 2026-11-30: only the most recent confirmed swing high counts.
+  level_selection: most_recent      # validator rejects anything else in 1.0.0
+  max_level_age_bars: 0             # 0 = off
+
+entry:
+  skip_gap_breakouts: true          # breakout candle OPENED above the level = jumped, not broken
+  consume_on_rejected: true         # the first close above a level uses it up even if a filter rejects it
+  max_open_signals: 1
+  entry_bar_max_delay_min: 10       # entry M5 bar must exist within this many minutes of the M30 close
+
+exits:
+  atr_period: 14                    # Wilder ATR on completed M30
+  atr_warmup_bars: 100
+  stop_atr_mult: 2.0                # stop = entry - 2.0 x ATR, never moved to fit the account
+  tp_r: 3.0                         # owner decision: fixed 3R target
+  breakeven: {enabled: true, trigger_r: 1.0, offset_r: 0.0}
+  trailing: {enabled: false, start_r: 1.5, atr_mult: 2.0}   # owner decision: OFF for the baseline
+  max_hold_hours: 24                # overnight holding allowed (owner decision)
+  friday_close_ny: "16:30"          # owner decision: close Friday 16:30 New York
+  no_new_signal_friday_after_ny: "12:00"
+  rollover_block_ny: ["16:30", "18:00"]   # no NEW signals in this window; open trades are held
+  expiry_minutes: 15                # manual approval window
+  max_chase_r: 0.3                  # expires early if price runs this far above entry before approval
+
+guards:
+  max_spread: 0.40
+  max_spread_pct_of_stop: 10
+  spread_floor: 0.08                # owner's broker spread; used when data spread is lower/missing
+  slippage_points: 2                # per fill, tick_size units. GUESS
+  max_feed_age_min: 10
+
+risk:
+  account_equity: 500               # owner's planned account (1:500)
+  risk_per_trade_pct: 0.5           # $2.50 on $500
+  max_combined_open_pct: 1.0        # never exceeded; checked against all open exposure supplied
+  paper_equity: 10000               # theoretical (paper) account for the reference sized result
+
+filters:                            # all OFF by default; to be tested one at a time later
+  d1_trend: {enabled: false, sma_period: 50}
+  m30_momentum: {enabled: false, rsi_period: 14, min_rsi: 55}
+  min_break_distance: {enabled: false, atr_mult: 0.10}
+  atr_band: {enabled: false, lookback_days: 20, min_pct: 20, max_pct: 90}
+  strict_spread: {enabled: false, max_spread: 0.20}
+  false_break: {enabled: false, mode: strong_close, strong_close_top_pct: 30}
+
+backtest:
+  # Owner decision: report 2015-2019 and 2020 onward separately, plus buy-and-hold.
+  periods:
+    - {name: "2015-2019", start: "2015-01-01", end: "2020-01-01"}
+    - {name: "2020+", start: "2020-01-01", end: null}
+    - {name: "2023+ (main window)", start: "2023-01-01", end: null}
+  min_coverage_pct: 90              # a period whose M5 coverage is below this is reported as MISSING DATA
+
+store:
+  path: data/swingbreak/signals.sqlite
+reports_dir: reports/swingbreak

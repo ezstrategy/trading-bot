@@ -300,3 +300,16 @@ code); negligible.
   $40-90, 0.01 lot risks about $40-90 = 8-18% of $500, so on a $500 account nearly every signal is
   skipped at 0.5% risk.
 - **Run**: `breakout_backtest.bat` once on the PC. Result to be added below as "EXP-021 result".
+
+## EXP-S2-001 (2026-11-30): swingbreak 1.0.0 baseline, plan (written before any real-data run)
+
+Hypothesis: a completed M30 close above the most recent confirmed 12/12 swing high marks continuation
+that pays more than an arbitrary long entry with the same management. Rules frozen in
+`config/swingbreak.yaml` (rule hash printed by the run), spec `docs/SWINGBREAK_SPEC.md`, owner decisions
+2026-11-30 (3R target, trailing off, overnight allowed, Friday 16:30 NY close, most recent swing only).
+Run once: `python -m quant_engine swingbreak-backtest` on the PC's MT5 M5 history from 2015.
+Report 2015-2019 and 2020+ separately (and 2023+), each against buy-and-hold gold and a naive long control
+with identical exits; paper (0.5% theoretical) and executable $500 account separately; years with less than
+90% M30 coverage are reported as MISSING DATA. No parameter is changed after seeing the result; no
+optimisation until all four strategies are integrated. Numbered S2 to avoid clashing with the parallel
+strategy threads; renumber on merge if wanted.
