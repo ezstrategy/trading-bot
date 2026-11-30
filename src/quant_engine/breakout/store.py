@@ -8,6 +8,14 @@ Two tables:
   the owner's **manual** decision and execution, and the current display status.
 * ``events``: every change to a signal (generated, entry known, paper exit, approved, rejected,
   executed, exit recorded), with UTC time and details. Rows are never updated or deleted.
+* ``levels``: Strategy 3's monthly level, recorded once and frozen (a later different value is
+  logged as a mismatch, never overwritten).
+* ``decisions``: one row per strategy and D1 close (what the strategy decided and why).
+
+UNSIZABLE signals (owner 2026-11-30: 0.01 lot would exceed the risk or the margin) are kept as
+paper signals: their theoretical outcome is tracked, but they cannot be approved for execution.
+Performance is reported separately for paper (every generated signal), executable (signals the
+risk engine sized) and manually executed trades.
 
 There is no delete function. Theoretical (paper) results and actually executed trades are kept in
 separate columns and reported separately.
@@ -24,8 +32,11 @@ import pandas as pd
 # display statuses (owner spec section 5)
 WAITING, BUY, AWAITING, ACTIVE = "Waiting", "BUY signal", "Awaiting manual approval", "Active"
 TP, SL, EXPIRED, CANCELLED = "TP hit", "SL hit", "Expired", "Cancelled"
+UNSIZABLE, SIGNAL_EXPIRED = "Unsizable (paper only)", "Signal expired"
+BLOCKED_PAPER = "Blocked by 1% limit (paper only)"
 FINAL_LABEL = {"tp_hit": TP, "sl_hit": SL, "expired": EXPIRED}
-STATUSES = [WAITING, BUY, AWAITING, ACTIVE, TP, SL, EXPIRED, CANCELLED]
+PAPER_FINAL = (*FINAL_LABEL, "signal_expired")
+STATUSES = [WAITING, BUY, AWAITING, ACTIVE, TP, SL, EXPIRED, SIGNAL_EXPIRED, UNSIZABLE, BLOCKED_PAPER, CANCELLED]
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS signals (
@@ -52,7 +63,20 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS signals_no_delete BEFORE DELETE ON signals BEGIN SELECT RAISE(ABORT, 'signals are permanent'); END;
+CREATE TABLE IF NOT EXISTS levels (
+  strategy_id TEXT NOT NULL, month TEXT NOT NULL, source_month TEXT, value REAL, high_day TEXT,
+  n_days INTEGER, complete_days INTEGER, valid INTEGER, reason TEXT, recorded_at TEXT NOT NULL,
+  PRIMARY KEY (strategy_id, month)
+);
+CREATE TRIGGER IF NOT EXISTS levels_no_update BEFORE UPDATE ON levels BEGIN SELECT RAISE(ABORT, 'levels are frozen'); END;
+CREATE TRIGGER IF NOT EXISTS levels_no_delete BEFORE DELETE ON levels BEGIN SELECT RAISE(ABORT, 'levels are frozen'); END;
+CREATE TABLE IF NOT EXISTS decisions (
+  strategy_id TEXT NOT NULL, day TEXT NOT NULL, close_time TEXT, action TEXT, label TEXT, reason TEXT,
+  detail TEXT, recorded_at TEXT NOT NULL, PRIMARY KEY (strategy_id, day)
+);
 """
+# unsizable = 1: paper signal only (UNSIZABLE or BLOCKED_OPEN_RISK, see ``sizing``)
+_ADDED_COLUMNS = {"label": "TEXT", "unsizable": "INTEGER NOT NULL DEFAULT 0", "margin": "REAL", "sizing": "TEXT"}
 
 
 class StoreError(ValueError):
@@ -65,12 +89,17 @@ def _now() -> str:
 
 def derive_status(r: dict) -> str:
     """Display status from the stored fields."""
-    if not r.get("generated") or (r.get("approval") == "rejected" and not r.get("executed")) \
-            or (r.get("risk_reason") not in (None, "", "ok") and not r.get("executed")):
+    if not r.get("generated") or (r.get("approval") == "rejected" and not r.get("executed")):
         return CANCELLED
     if r.get("executed"):
         return r.get("exec_result") or ACTIVE
     ps = r.get("paper_status")
+    if ps == "signal_expired":
+        return SIGNAL_EXPIRED
+    if r.get("unsizable"):
+        return BLOCKED_PAPER if r.get("sizing") == "BLOCKED_OPEN_RISK" else UNSIZABLE
+    if r.get("risk_reason") not in (None, "", "ok"):
+        return CANCELLED
     if ps in FINAL_LABEL:
         return FINAL_LABEL[ps]
     if not r.get("entry_time"):
@@ -89,6 +118,10 @@ class SignalStore:
         self._lock = threading.Lock()
         with self._conn() as c:
             c.executescript(_SCHEMA)
+            have = {r[1] for r in c.execute("PRAGMA table_info(signals)")}
+            for col, typ in _ADDED_COLUMNS.items():       # files created before these columns existed
+                if col not in have:
+                    c.execute(f"ALTER TABLE signals ADD COLUMN {col} {typ}")
 
     def _conn(self) -> sqlite3.Connection:
         c = sqlite3.connect(self.path, timeout=30)
@@ -116,8 +149,64 @@ class SignalStore:
         return [{**dict(r), "detail": json.loads(r["detail"] or "{}")} for r in rows]
 
     def open_signals(self) -> list[dict]:
-        """Signals whose paper trade or manual trade is not finished."""
-        return [r for r in self.all(5000) if r["status"] in (BUY, AWAITING, ACTIVE)]
+        """Generated signals whose paper trade or manual trade is not finished (UNSIZABLE included:
+        their paper outcome is still tracked)."""
+        return [r for r in self.all(5000) if r["generated"] and (
+            (r["paper_status"] not in PAPER_FINAL and r["approval"] != "rejected" and not r["executed"])
+            or (r["executed"] and r["exec_exit"] is None))]
+
+    def open_exposure_rows(self) -> list[dict]:
+        """Open signals that hold (or will hold) account risk: sized by the risk engine, not rejected,
+        paper or manual trade not finished. UNSIZABLE and cancelled signals hold no risk."""
+        return [r for r in self.open_signals() if r["risk_reason"] == "ok" and not r["unsizable"]]
+
+    # -------------------------------------------------- levels and decisions
+    def record_levels(self, records: list[dict]) -> list[dict]:
+        """Store each monthly level once (frozen). Returns records whose value differs from the stored
+        one (logged as an event, the stored value is kept)."""
+        mism = []
+        now = _now()
+        with self._lock, self._conn() as c:
+            for rec in records:
+                old = c.execute("SELECT value, valid FROM levels WHERE strategy_id = ? AND month = ?",
+                                (rec["strategy_id"], rec["month"])).fetchone()
+                if old is None:
+                    c.execute("INSERT INTO levels (strategy_id, month, source_month, value, high_day, n_days, "
+                              "complete_days, valid, reason, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                              (rec["strategy_id"], rec["month"], rec.get("source_month"), rec.get("value"),
+                               rec.get("high_day"), rec.get("n_days"), rec.get("complete_days"),
+                               int(bool(rec.get("valid"))), rec.get("reason"), now))
+                    continue
+                a, b = old["value"], rec.get("value")
+                if (a is None) != (b is None) or (a is not None and abs(a - b) > 1e-6):
+                    mism.append({**rec, "stored_value": a})
+                    self._event(c, f"level:{rec['strategy_id']}:{rec['month']}", "level_mismatch",
+                                {"stored": a, "recomputed": b})
+        return mism
+
+    def levels(self, strategy_id: str = "pmh_breakout", limit: int = 60) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute("SELECT * FROM levels WHERE strategy_id = ? ORDER BY month DESC LIMIT ?",
+                             (strategy_id, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def record_decisions(self, decisions: list[dict]) -> int:
+        """Store one decision per strategy and D1 day (the first record is kept). Returns rows added."""
+        now, n = _now(), 0
+        with self._lock, self._conn() as c:
+            for d in decisions:
+                cur = c.execute("INSERT OR IGNORE INTO decisions (strategy_id, day, close_time, action, label, reason, "
+                                "detail, recorded_at) VALUES (?,?,?,?,?,?,?,?)",
+                                (d["strategy_id"], d["day"], d.get("close_time"), d.get("action"), d.get("label"),
+                                 d.get("reason"), json.dumps(d, default=str), now))
+                n += cur.rowcount
+        return n
+
+    def decisions(self, strategy_id: str = "pmh_breakout", limit: int = 60) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute("SELECT * FROM decisions WHERE strategy_id = ? ORDER BY day DESC LIMIT ?",
+                             (strategy_id, limit)).fetchall()
+        return [{**dict(r), "detail": json.loads(r["detail"] or "{}")} for r in rows]
 
     @staticmethod
     def _decode(r: dict) -> dict:
@@ -175,6 +264,8 @@ class SignalStore:
         if trade.get("entry_time") and not r.get("entry_time"):
             ch.update({k: trade[k] for k in ("entry_time", "entry", "stop", "target")})
             ch["spread_entry"] = trade.get("spread")
+        if r.get("paper_status") in PAPER_FINAL:
+            return r
         if trade.get("status") != r.get("paper_status"):
             ch["paper_status"] = trade.get("status")
             if trade.get("status") in FINAL_LABEL:
@@ -182,12 +273,16 @@ class SignalStore:
                            "paper_r": trade.get("r")})
         if not ch:
             return r
-        kind = "paper_exit" if ch.get("paper_status") in FINAL_LABEL else ("entry_known" if "entry_time" in ch else "paper_update")
+        kind = "paper_exit" if ch.get("paper_status") in PAPER_FINAL else ("entry_known" if "entry_time" in ch else "paper_update")
         return self._update(key, ch, kind, {k: v for k, v in ch.items()})
 
     def approve(self, key: str, note: str = "") -> dict:
         r = self._require(key)
-        if r["approval"] != "pending" or r["status"] == CANCELLED:
+        if r.get("unsizable"):
+            raise StoreError(f"signal is {r.get('sizing') or 'UNSIZABLE'} (0.01 lot would exceed the permitted "
+                             "risk, margin or the 1% combined limit): it is a paper signal only and cannot be "
+                             "approved for execution")
+        if r["approval"] != "pending" or r["status"] in (CANCELLED, SIGNAL_EXPIRED):
             raise StoreError(f"signal is {r['status']} / {r['approval']}: cannot approve")
         return self._update(key, {"approval": "approved", "approval_time": _now(), "approval_note": note},
                             "approved", {"note": note})
@@ -239,11 +334,24 @@ class SignalStore:
 
     # ----------------------------------------------------------- reports
     def performance(self) -> dict:
-        """Separate summaries: paper (theoretical, every generated signal) and manually executed."""
+        """Separate summaries (owner 2026-11-30): **paper** = theoretical result of every generated
+        signal (UNSIZABLE included), **executable** = only signals the risk engine sized for the account
+        (not UNSIZABLE, not cancelled by correlation or the 1% cap), **manual** = trades actually executed."""
         rows = self.all(100000)
         gen = [r for r in rows if r["generated"]]
-        paper = [r["paper_r"] for r in gen if r["paper_status"] in FINAL_LABEL and r["paper_r"] is not None]
+
+        def done(r: dict) -> bool:
+            return r["paper_status"] in FINAL_LABEL and r["paper_r"] is not None
+        paper = [r["paper_r"] for r in gen if done(r)]
+        execu = [r["paper_r"] for r in gen if done(r) and r["risk_reason"] == "ok" and not r["unsizable"]]
         manual = [r["exec_r"] for r in rows if r["executed"] and r["exec_r"] is not None]
+        by_strat = {}
+        for sid in sorted({r["strategy_id"] for r in gen}):
+            g = [r for r in gen if r["strategy_id"] == sid]
+            by_strat[sid] = {"paper": None, "executable": None}
+            by_strat[sid]["paper"] = [r["paper_r"] for r in g if done(r)]
+            by_strat[sid]["executable"] = [r["paper_r"] for r in g if done(r) and r["risk_reason"] == "ok"
+                                           and not r["unsizable"]]
 
         def s(x: list[float]) -> dict:
             if not x:
@@ -257,6 +365,9 @@ class SignalStore:
         for src in sorted({r["source"] for r in gen}):
             by_src[src] = s([r["paper_r"] for r in gen if r["source"] == src and r["paper_status"] in FINAL_LABEL
                              and r["paper_r"] is not None])
-        return {"paper": s(paper), "paper_by_source": by_src, "manual": s(manual),
+        return {"paper": s(paper), "executable": s(execu), "paper_by_source": by_src, "manual": s(manual),
+                "by_strategy": {k: {kk: s(vv) for kk, vv in v.items()} for k, v in by_strat.items()},
                 "signals": len(gen), "blocked": len(rows) - len(gen),
-                "open": sum(r["status"] in (BUY, AWAITING, ACTIVE) for r in rows)}
+                "unsizable": sum(bool(r["unsizable"]) for r in gen),
+                "signal_expired": sum(r["paper_status"] == "signal_expired" for r in gen),
+                "open": len(self.open_signals())}

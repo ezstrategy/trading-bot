@@ -47,6 +47,8 @@ class BreakoutEvent:
     trade: TradeResult | None = None
     explanation: str = ""
     snapshot: dict = field(default_factory=dict)
+    label: str = "initial"                 # initial | reentry1, reentry2 ... (Strategy 3 reclaim modes)
+    filters: dict = field(default_factory=dict)
 
     @property
     def failed_checks(self) -> list[str]:
@@ -56,7 +58,7 @@ class BreakoutEvent:
         t = self.trade
         row = {"kind": self.kind, "key": self.key, "strategy_id": self.strategy_id, "version": self.version,
                "side": self.side, "day": self.day.strftime("%Y-%m-%d"), "signal_time": self.signal_time,
-               "level": self.level, "d1_close": self.d1_close, "atr": self.atr,
+               "level": self.level, "d1_close": self.d1_close, "atr": self.atr, "label": self.label,
                "reason": "; ".join(self.failed_checks) or (t.note if t else "")}
         if t is not None:
             row.update({k: getattr(t, k) for k in ("status", "entry_time", "entry_bid", "entry", "spread",
@@ -76,6 +78,8 @@ class ScanResult:
     events: list[BreakoutEvent]
     machine: BreakoutStateMachine
     as_of: pd.Timestamp
+    decisions: list[dict] = field(default_factory=list)      # one record per D1 close (Strategy 3)
+    level_records: list[dict] = field(default_factory=list)  # one record per month level (Strategy 3)
 
     @property
     def signals(self) -> list[BreakoutEvent]:
@@ -104,7 +108,7 @@ def next_level(s: BreakoutStrategy, d1: pd.DataFrame, levels: np.ndarray) -> flo
     """Level for the D1 candle after the last final one (what the forming day must close above)."""
     if d1.empty:
         return None
-    if s.id == "prev_month_high":
+    if s.id == "pmh_breakout":
         last_day = pd.Timestamp(d1["day"].iat[-1])
         nxt_day = last_day + pd.offsets.BDay(1)
         if nxt_day.month == last_day.month:
@@ -135,7 +139,12 @@ def prepare(m5: pd.DataFrame, cfg: BreakoutConfig, point: float = 0.01,
 
 def scan(s: BreakoutStrategy, d1: pd.DataFrame, m: M5Arrays, cfg: BreakoutConfig, costs: TradeCosts,
          as_of: pd.Timestamp | None = None, snapshot_days: int = 25) -> ScanResult:
-    """Replay strategy ``s`` over the final D1 candles ``d1`` (see module docstring)."""
+    """Replay strategy ``s`` over the final D1 candles ``d1`` (see module docstring).
+
+    A strategy with its own ``run`` method (Strategy 3, :mod:`.pmh`) replays itself with the same inputs.
+    """
+    if hasattr(s, "run"):
+        return s.run(d1, m, cfg, costs, as_of)
     p = s.params
     levels, notes = s.levels(d1, cfg)
     atr = daily_atr(d1, p.atr_period)
@@ -232,8 +241,7 @@ def _event(kind: str, s: BreakoutStrategy, d1: pd.DataFrame, i: int, lvl: float,
 def explain(s: BreakoutStrategy, ev: BreakoutEvent, cfg: BreakoutConfig) -> str:
     """Plain-language reason for a signal."""
     p, t = s.params, ev.trade
-    where = ("the highest high of " + (ev.day.to_period("M") - 1).strftime("%B %Y")
-             if s.id == "prev_month_high" else f"the highest high of the previous {p.channel_days} D1 candles")
+    where = f"the highest high of the previous {p.channel_days} D1 candles"
     txt = (f"{s.name}: the D1 candle of {ev.day:%a %d %b %Y} closed at {ev.d1_close:.2f}, "
            f"{ev.d1_close - ev.level:.2f} above {where} ({ev.level:.2f}). The candle was final at "
            f"{ev.signal_time:%Y-%m-%d %H:%M} UTC; the strategy was armed ({s.reset_rules}). "

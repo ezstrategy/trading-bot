@@ -18,7 +18,7 @@ lot size; :class:`TradeCosts` converts money costs per lot into R.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -71,6 +71,8 @@ class TradeResult:
     mfe_r: float = 0.0
     sessions_held: int = 0
     note: str = ""
+    stop_moves: list = field(default_factory=list)     # break-even / trailing moves (time, new stop)
+    current_stop: float = float("nan")
 
     @property
     def is_final(self) -> bool:
@@ -109,50 +111,111 @@ def entry_index(m: M5Arrays, after: pd.Timestamp) -> int:
     return i if i < len(m.t) else -1
 
 
-def simulate_long(m: M5Arrays, after: pd.Timestamp, atr: float, stop_atr_mult: float, target_r: float,
+@dataclass(frozen=True)
+class StopManagement:
+    """Optional stop moves (both off unless given). Stops only ever move up.
+
+    * break-even: once an M5 candle's high reaches entry + ``be_trigger_r`` x risk, the stop moves to
+      entry + ``be_offset_r`` x risk from the NEXT candle (no intrabar look-ahead);
+    * trailing: at each D1 close (last M5 candle of a session) where close - entry >= ``trail_start_r``
+      x risk, stop = max(stop, D1 close - ``trail_atr_mult`` x that session's D1 ATR), from the next candle.
+    """
+    be_trigger_r: float | None = None
+    be_offset_r: float = 0.1
+    trail_start_r: float | None = None
+    trail_atr_mult: float = 2.0
+
+
+def simulate_long(m: M5Arrays, after: pd.Timestamp, atr: float, stop_atr_mult: float, target_r: float | None,
                   max_sessions: int, costs: TradeCosts, max_spread: float | None = None,
-                  side: int = 1) -> TradeResult:
-    """Simulate one BUY entered at the first M5 open at/after ``after`` (see module docstring)."""
+                  side: int = 1, entry_wait_minutes: float | None = None,
+                  manage: StopManagement | None = None, session_atr: np.ndarray | None = None) -> TradeResult:
+    """Simulate one BUY entered at the first M5 open at/after ``after`` (see module docstring).
+
+    ``entry_wait_minutes`` (None = off): when the first candle's spread is above ``max_spread``, later
+    candles opening within that many minutes of the first one may be the entry instead; if none is
+    within the limit the result is NO_FILL with an "expired" note. ``target_r=None`` = no target.
+    """
     if side != 1:
         raise NotImplementedError("SELL strategies are disabled in this release")
-    e = entry_index(m, after)
-    if e < 0:
+    e0 = entry_index(m, after)
+    if e0 < 0:
         return TradeResult(NO_FILL, note="no M5 candle after the breakout yet")
-    raw_sp = m.spread[e]
-    from_data = bool(np.isfinite(raw_sp))
-    sp = max(raw_sp, costs.spread_floor) if from_data else costs.spread_floor
+    n = len(m.t)
+
+    def spread_at(k: int) -> tuple[float, bool]:
+        raw = m.spread[k]
+        ok = bool(np.isfinite(raw))
+        return (max(raw, costs.spread_floor) if ok else costs.spread_floor), ok
+
+    e = e0
+    if max_spread is not None:
+        limit = m.t[e0] + pd.Timedelta(minutes=entry_wait_minutes or 0)
+        e = -1
+        k = e0
+        while k < n and (k == e0 or m.t[k] < limit):
+            if spread_at(k)[0] <= max_spread:
+                e = k
+                break
+            k += 1
+        if e < 0:
+            sp0 = spread_at(e0)[0]
+            if k >= n and entry_wait_minutes and m.t[n - 1] < limit:
+                return TradeResult(NO_FILL, note="waiting for an acceptable spread (entry window still open)")
+            res = TradeResult(NO_FILL, entry_idx=e0, entry_time=m.t[e0], entry_bid=float(m.o[e0]), spread=float(sp0))
+            res.note = (f"signal expired: spread above the maximum {max_spread:.2f} for "
+                        f"{entry_wait_minutes or 0:g} minutes (first candle {sp0:.2f})" if entry_wait_minutes
+                        else f"spread {sp0:.2f} above the maximum {max_spread:.2f} at entry")
+            return res
+    sp, from_data = spread_at(e)
     res = TradeResult(OPEN, entry_idx=e, entry_time=m.t[e], entry_bid=float(m.o[e]), spread=float(sp),
                       spread_from_data=from_data)
-    if max_spread is not None and sp > max_spread:
-        res.status, res.note = NO_FILL, f"spread {sp:.2f} above the maximum {max_spread:.2f} at entry"
-        return res
     slip = costs.slippage
     entry = float(m.o[e] + sp + slip)
     risk = float(stop_atr_mult * atr)
-    stop, target = entry - risk, entry + target_r * risk
-    res.entry, res.stop, res.target, res.risk = entry, stop, target, risk
+    stop = entry - risk
+    target = entry + target_r * risk if target_r is not None else float("inf")
+    res.entry, res.stop, res.target, res.risk = entry, stop, (target if target_r is not None else float("nan")), risk
     if not (np.isfinite(risk) and risk > 0 and stop < entry < target):
         res.status, res.note = NO_FILL, "stop/target not on the correct side of entry"
         return res
+    mg = manage or StopManagement()
     last_session = int(m.session[e]) + max_sessions - 1
-    n = len(m.t)
     mae = mfe = 0.0
+    cur_stop, moves = stop, []
     for k in range(e, n):
         if m.session[k] > last_session:                 # session limit passed: close at previous candle
             _close(res, k - 1, float(m.c[k - 1]) - slip, EXPIRED, m, costs, mae, mfe)
+            res.stop_moves = moves
             return res
         lo, hi = m.l[k], m.h[k]
         mae, mfe = max(mae, entry - lo), max(mfe, hi - entry)
-        if lo <= stop:
-            px = min(float(m.o[k]), stop) if k > e else stop
+        if lo <= cur_stop:
+            px = min(float(m.o[k]), cur_stop) if k > e else cur_stop
             _close(res, k, px - slip, SL, m, costs, mae, mfe,
                    "stop and target in the same M5 candle: stop counted first" if hi >= target else "")
+            res.stop_moves = moves
             return res
         if hi >= target:
             _close(res, k, target - slip, TP, m, costs, mae, mfe)
+            res.stop_moves = moves
             return res
+        # stop moves decided at this candle's close, effective from the next candle
+        new = cur_stop
+        if mg.be_trigger_r is not None and hi >= entry + mg.be_trigger_r * risk:
+            new = max(new, entry + mg.be_offset_r * risk)
+        session_end = k + 1 >= n or m.session[k + 1] != m.session[k]
+        if (mg.trail_start_r is not None and session_end and k + 1 < n and session_atr is not None
+                and m.session[k] < len(session_atr) and np.isfinite(session_atr[m.session[k]])
+                and m.c[k] - entry >= mg.trail_start_r * risk):
+            new = max(new, float(m.c[k] - mg.trail_atr_mult * session_atr[m.session[k]]))
+        if new > cur_stop + 1e-12:
+            moves.append({"time": (m.t[k] + pd.Timedelta(minutes=5)).isoformat(), "stop": round(new, 5)})
+            cur_stop = new
     res.mae_r, res.mfe_r = mae / risk, mfe / risk
     res.sessions_held = int(m.session[n - 1] - m.session[e] + 1)
+    res.stop_moves = moves
+    res.current_stop = cur_stop
     res.note = "still open at the end of the data"
     return res
 

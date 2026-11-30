@@ -12,7 +12,10 @@ Rules, in order:
    is cancelled; ``split``: the budget is shared);
 4. all open and pending breakout positions together stay within ``max_combined_open_pct``;
 5. lots are rounded DOWN to the lot step; if even the minimum lot would exceed the risk, the signal
-   is skipped (the stop is never moved and the risk never raised to make it fit).
+   is **UNSIZABLE** (owner 2026-11-30): it is kept as a paper signal and tracked, but it is not an
+   executable trade (the stop is never moved and the risk never raised to make it fit);
+6. the margin of the position (lots x contract size x entry / ``leverage``) plus the margin of the
+   open positions must fit in the equity, else the lots are reduced (or the signal is UNSIZABLE).
 
 No martingale, grid, averaging down or lot escalation: the size depends only on equity, the stop
 distance and the fixed risk percentage, never on previous results.
@@ -32,6 +35,7 @@ class Exposure:
     session: int               # session ordinal of the breakout D1 candle
     risk_pct: float            # actual % of equity at risk (after rounding the lots)
     signal_key: str = ""
+    margin: float = 0.0        # account currency held as margin
 
 
 @dataclass
@@ -53,9 +57,26 @@ class RiskDecision:
     budget_pct: float = 0.0             # % the engine allowed before rounding
     reason: str = ""
     correlated_with: list[str] = field(default_factory=list)
+    unsizable: bool = False             # minimum lot over the risk (or margin): paper signal only
+    margin: float = 0.0
+    blocked_open_risk: bool = False     # combined 1% limit has no room: paper signal only
+
+    @property
+    def sizing(self) -> str:
+        """Shared status names of ``live/risk.py``: EXECUTABLE, UNSIZABLE, BLOCKED_OPEN_RISK or CANCELLED."""
+        if self.approved:
+            return "EXECUTABLE"
+        if self.unsizable:
+            return "UNSIZABLE"
+        return "BLOCKED_OPEN_RISK" if self.blocked_open_risk else "CANCELLED"
+
+    @property
+    def paper_only(self) -> bool:
+        """Kept and tracked as a paper signal (owner 2026-11-30), not cancelled."""
+        return self.sizing in ("UNSIZABLE", "BLOCKED_OPEN_RISK")
 
     def to_dict(self) -> dict:
-        return dict(self.__dict__)
+        return {**self.__dict__, "sizing": self.sizing}
 
 
 class RiskEngine:
@@ -99,19 +120,34 @@ class RiskEngine:
             corr_ids = sorted(set(corr_ids) | {p.strategy_id for p in peers})
         budget = min(budget, s.max_combined_open_pct - sum(x.risk_pct for x in open_exp))
         if budget <= 1e-9:
-            return RiskDecision(False, reason="combined open risk limit reached "
-                                              f"({s.max_combined_open_pct}% of equity)", correlated_with=corr_ids)
+            return RiskDecision(False, reason="BLOCKED_OPEN_RISK: combined open risk limit reached "
+                                              f"({s.max_combined_open_pct}% of equity); kept as a paper signal",
+                                correlated_with=corr_ids, blocked_open_risk=True)
         per_lot = self.loss_per_lot(c.entry, c.stop, c.extra_cost_per_unit)
         lots = self.spec.round_lot(equity * budget / 100.0 / per_lot)
         if lots <= 0:
             min_pct = 100 * self.spec.min_lot * per_lot / equity
             if s.skip_if_min_lot_over:
-                return RiskDecision(False, budget_pct=budget, correlated_with=corr_ids,
-                                    reason=f"skipped: minimum lot {self.spec.min_lot:g} would risk {min_pct:.2f}% "
-                                           f"(limit {budget:.2f}%)")
+                return RiskDecision(False, budget_pct=budget, correlated_with=corr_ids, unsizable=True,
+                                    reason=f"UNSIZABLE: minimum lot {self.spec.min_lot:g} would risk {min_pct:.2f}% "
+                                           f"(limit {budget:.2f}%); kept as a paper signal")
             lots = self.spec.min_lot
+        free = equity - sum(x.margin for x in open_exp)
+        per_lot_margin = self.margin_per_lot(c.entry)
+        if lots * per_lot_margin > free:
+            lots = self.spec.round_lot(free / per_lot_margin) if per_lot_margin > 0 else 0.0
+            if lots <= 0:
+                return RiskDecision(False, budget_pct=budget, correlated_with=corr_ids, unsizable=True,
+                                    reason=f"UNSIZABLE: margin for {self.spec.min_lot:g} lot "
+                                           f"({self.spec.min_lot * per_lot_margin:.2f}) is above the free margin "
+                                           f"{free:.2f} at 1:{s.leverage:g}; kept as a paper signal")
         money = lots * per_lot
-        return RiskDecision(True, lots, 100 * money / equity, money, budget, "ok", corr_ids)
+        return RiskDecision(True, lots, 100 * money / equity, money, budget, "ok", corr_ids,
+                            margin=lots * per_lot_margin)
+
+    def margin_per_lot(self, entry: float) -> float:
+        """Margin of 1.00 lot at ``entry`` with the account leverage (contract size x price / leverage)."""
+        return self.spec.contract_size * entry / self.s.leverage
 
     def batch(self, cands: list[RiskCandidate], open_exp: list[Exposure], equity: float,
               risk_pct: float | None = None) -> list[RiskDecision]:
@@ -124,5 +160,5 @@ class RiskEngine:
             d = self.assess(cands[i], exp, equity, risk_pct, same_batch=cands)
             out[i] = d
             if d.approved:
-                exp.append(Exposure(cands[i].strategy_id, cands[i].session, d.risk_pct, cands[i].signal_key))
+                exp.append(Exposure(cands[i].strategy_id, cands[i].session, d.risk_pct, cands[i].signal_key, d.margin))
         return out  # type: ignore[return-value]

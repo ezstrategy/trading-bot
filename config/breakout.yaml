@@ -18,19 +18,10 @@ daily:
   min_days_in_month: 15            # previous month needs at least this many valid D1 candles
 
 strategies:
-  prev_month_high:                 # Strategy A, primary candidate
-    enabled: true
-    version: "1.0.0"
-    atr_period: 14                 # D1 ATR (Wilder), including the breakout candle
-    stop_atr_mult: 1.5             # stop = entry - 1.5 x ATR
-    target_r: 2.0                  # target = entry + 2 x initial risk
-    max_sessions: 5                # entry session counts as session 1; exit at the close of session 5
-    # When may a NEW breakout fire after one was used?
-    #   new_month                  = one breakout per calendar month (the level only changes monthly)
-    #   close_below_level          = after any D1 close at or below the level
-    #   new_month_or_close_below   = either of the two
-    reset_mode: new_month
-  channel_20d:                     # Strategy B, secondary candidate
+  # Strategy 3 (previous-month high breakout, `pmh_breakout`) has its own file: pmh_breakout.yaml.
+  # It replaced the earlier `prev_month_high` entry (Strategy A) on 2026-11-30 (owner approval);
+  # a `prev_month_high` key here is now rejected.
+  channel_20d:                     # 20-day channel, separate secondary strategy (unchanged)
     enabled: true
     version: "1.0.0"
     channel_days: 20               # highest high of the previous 20 completed D1, breakout candle excluded
@@ -40,24 +31,27 @@ strategies:
     max_sessions: 5
     reset_mode: close_below_level  # the channel moves daily, so it re-arms after a close back inside
 
-validation:
+validation:                        # used by channel_20d (Strategy 3 has its own limits in pmh_breakout.yaml)
   max_spread: 1.00                 # price units (USD). GUESS: wide enough for the 18:00 NY reopen
   max_data_age_minutes: 30         # live: newest closed M5 candle must be this recent (market open)
   max_signal_age_hours: 20         # live: never issue a signal for a D1 close older than this
 
 risk:
-  account_equity_fallback: 500     # used when MT5 does not report equity (owner's planned account)
-  per_trade_pct: 0.5               # default risk per trade
+  account_equity_fallback: 500     # owner 2026-11-30: $500 account; used when MT5 does not report equity
+  leverage: 500                    # owner 2026-11-30: 1:500; a signal whose margin would not fit is UNSIZABLE
+  per_trade_pct: 0.5               # owner 2026-11-30: 0.5% per trade ($2.50 on $500)
   allowed_risk_pct: [0.25, 0.5, 1.0]
-  max_combined_open_pct: 1.0       # all open + pending breakout positions together
+  max_combined_open_pct: 1.0       # owner 2026-11-30: never above 1% ($5 on $500) for all open + pending
   one_position_per_strategy: true
   # Signals of different strategies whose breakout candles are within this many sessions of each
   # other are ONE correlated exposure: they share a single per_trade_pct budget (never doubled).
   correlation_window_sessions: 3
   correlated_policy: primary_only  # primary_only = the first/primary strategy gets the risk, the other
                                    # is recorded as Cancelled (correlated); split = share the budget
-  primary_order: [prev_month_high, channel_20d]
-  skip_if_min_lot_over: true       # 0.01 lot would exceed the risk -> skip (never move the stop)
+  primary_order: [pmh_breakout, channel_20d]
+  # Owner 2026-11-30: if 0.01 lot would exceed the risk, the signal is marked UNSIZABLE and kept as a
+  # PAPER signal (tracked, never approvable for execution). The ATR stop is never tightened to fit.
+  skip_if_min_lot_over: true
 
 costs:
   instrument_profile: ""           # instruments.yaml profile; empty = default (use mt5-instrument on the PC)

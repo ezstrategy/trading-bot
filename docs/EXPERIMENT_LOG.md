@@ -275,44 +275,6 @@ code); negligible.
 - **Class**: unchanged, "promising, needs forward validation". The natural stop becomes the reference
   rule set going forward (owner rule); the capped original stays logged as EXP-016.
 
-## EXP-021 (2026-11-27): long-only D1 breakouts, reproduction plan (written before any real-data run)
-- **Source**: owner spec "LONG-ONLY BREAKOUT STRATEGY" (2026-11-27). The owner calls earlier
-  previous-month / 20-day breakout results "preliminary research findings" from outside this log;
-  they are not in this repository and are not relied on. This experiment reproduces them
-  independently with the exact rules.
-- **Hypothesis**: after a completed D1 close above (A) the previous calendar month's high or (B) the
-  previous 20 D1 highs, gold drifts up enough over 5 sessions that a 1.5 x ATR stop / 2R target BUY
-  has positive expectancy after spread, slippage and swap.
-- **Rules (fixed, version 1.0.0, rule hashes in the report)**: docs/BREAKOUT_ARCHITECTURE.md sections
-  4-5. Reset: A once per calendar month (`new_month`), B after a D1 close back at or below the
-  channel (`close_below_level`). Nothing will be changed to improve results (spec section 10).
-- **Data**: the owner's MT5 XAUUSD M5 history 2015 onward (stored bars or a catalog version), D1 built
-  from M5 (NY 17:00 day). Quality report included. No synthetic data in any reported number.
-- **Costs**: data spread, floor $0.08 (owner); 2-point slippage per fill; commission 0 (owner); swap
-  from the broker spec read with `mt5-instrument` (if missing: reported as NOT INCLUDED + stress row).
-- **Windows**: main 2023+ (owner); full history secondary; 2015-2018 / 2019-2022 / 2023+; train <2023 /
-  test >=2023; walk-forward 3y/1y with no candidates (fixed rules). Neighbourhood table information only.
-- **Screening (rulebook)**: PF > 1.3, max DD < 10% at 0.5% risk, >= 200 trades. Monthly breakouts give
-  roughly 12-15 signals a year for A, so A cannot reach 200 trades in any window: it can at most be
-  RESEARCH REQUIRED on sample size, whatever the result. Said now, before the run.
-- **Sizing**: shared risk engine, 0.5% per trade, 1% combined, correlated A+B = one budget, $500 and
-  $10,000 accounts; skipped signals reported. Expected before the run: with D1 ATR stops of roughly
-  $40-90, 0.01 lot risks about $40-90 = 8-18% of $500, so on a $500 account nearly every signal is
-  skipped at 0.5% risk.
-- **Run**: `breakout_backtest.bat` once on the PC. Result to be added below as "EXP-021 result".
-
-## EXP-S2-001 (2026-11-30): swingbreak 1.0.0 baseline, plan (written before any real-data run)
-
-Hypothesis: a completed M30 close above the most recent confirmed 12/12 swing high marks continuation
-that pays more than an arbitrary long entry with the same management. Rules frozen in
-`config/swingbreak.yaml` (rule hash printed by the run), spec `docs/SWINGBREAK_SPEC.md`, owner decisions
-2026-11-30 (3R target, trailing off, overnight allowed, Friday 16:30 NY close, most recent swing only).
-Run once: `python -m quant_engine swingbreak-backtest` on the PC's MT5 M5 history from 2015.
-Report 2015-2019 and 2020+ separately (and 2023+), each against buy-and-hold gold and a naive long control
-with identical exits; paper (0.5% theoretical) and executable $500 account separately; years with less than
-90% M30 coverage are reported as MISSING DATA. No parameter is changed after seeing the result; no
-optimisation until all four strategies are integrated. Numbered S2 to avoid clashing with the parallel
-strategy threads; renumber on merge if wanted.
 ## EXP-021 (2026-11-27): regime behaviour study on H1 instead of H4, plan (written before the run)
 - **Owner ask**: "why our 3 mode strategy not worked?" then "So use h1". The 3-mode idea (bull: buy the dip,
   bear: sell the rally, sideways: fade breakouts) needs gold to behave differently per regime. EXP-014 found
@@ -341,3 +303,54 @@ strategy threads; renumber on merge if wanted.
   `lb-account --trades reports/lb_natural_mt5_exp020/trades_natural.csv`.
 - 0.01 lot fits 0.5% only when the stop (plus costs) is under $2.50 per oz on $500; at the natural stop's
   median ($14.40 since 2023) the account would need about $2,900, and about $13,000 for 95% of signals.
+
+## EXP-022 (2026-11-27, renumbered 2026-11-30 from EXP-021, which the H1 regime study also used): long-only D1 breakouts, reproduction plan (written before any real-data run)
+- **Source**: owner spec "LONG-ONLY BREAKOUT STRATEGY" (2026-11-27). The owner calls earlier
+  previous-month / 20-day breakout results "preliminary research findings" from outside this log;
+  they are not in this repository and are not relied on. This experiment reproduces them
+  independently with the exact rules.
+- **Hypothesis**: after a completed D1 close above (A) the previous calendar month's high or (B) the
+  previous 20 D1 highs, gold drifts up enough over 5 sessions that a 1.5 x ATR stop / 2R target BUY
+  has positive expectancy after spread, slippage and swap.
+- **Rules (fixed, version 1.0.0, rule hashes in the report)**: docs/BREAKOUT_ARCHITECTURE.md sections
+  4-5. Reset: A once per calendar month (`new_month`), B after a D1 close back at or below the
+  channel (`close_below_level`). Nothing will be changed to improve results (spec section 10).
+- **Data**: the owner's MT5 XAUUSD M5 history 2015 onward (stored bars or a catalog version), D1 built
+  from M5 (NY 17:00 day). Quality report included. No synthetic data in any reported number.
+- **Costs**: data spread, floor $0.08 (owner); 2-point slippage per fill; commission 0 (owner); swap
+  from the broker spec read with `mt5-instrument` (if missing: reported as NOT INCLUDED + stress row).
+- **Windows**: main 2023+ (owner); full history secondary; 2015-2018 / 2019-2022 / 2023+; train <2023 /
+  test >=2023; walk-forward 3y/1y with no candidates (fixed rules). Neighbourhood table information only.
+- **Screening (rulebook)**: PF > 1.3, max DD < 10% at 0.5% risk, >= 200 trades. Monthly breakouts give
+  roughly 12-15 signals a year for A, so A cannot reach 200 trades in any window: it can at most be
+  RESEARCH REQUIRED on sample size, whatever the result. Said now, before the run.
+- **Sizing**: shared risk engine, 0.5% per trade, 1% combined, correlated A+B = one budget, $500 and
+  $10,000 accounts; skipped signals reported. Expected before the run: with D1 ATR stops of roughly
+  $40-90, 0.01 lot risks about $40-90 = 8-18% of $500, so on a $500 account nearly every signal is
+  skipped at 0.5% risk.
+- **Run**: `breakout_backtest.bat` once on the PC. Result to be added below as "EXP-022 result".
+
+## 2026-11-30: EXP-022 amended before any run (Strategy 3 replaces Strategy A)
+- Owner approved Strategy 3 (previous-month high breakout, `pmh_breakout` 1.0.0, `config/pmh_breakout.yaml`)
+  and asked that it replace Strategy A in the breakout module; the 20-day channel stays as written above.
+- Rules that differ from Strategy A: max spread $0.50 with a 15-minute wait, then the signal expires
+  (A: $1.00, no wait); a signal is issued live only within 2 h of the D1 close; break-even, trailing,
+  re-entry and all filters are built but OFF. Level, entry, 1.5 x ATR stop, 2R target, 5 sessions unchanged.
+- Account: $500 at 1:500, 0.5% per trade, 1% combined across all strategies (docs/RISK_RULES.md);
+  UNSIZABLE and BLOCKED_OPEN_RISK signals are paper only. Paper and executable results reported apart.
+- Not run. No optimisation until all four strategies are integrated (owner). Missing history (for
+  example 2015-2019 on the PC) is to be reported in the data section of the report, not filled in.
+
+
+## EXP-S2-001 (2026-11-30): swingbreak 1.0.0 baseline, plan (written before any real-data run)
+
+Hypothesis: a completed M30 close above the most recent confirmed 12/12 swing high marks continuation
+that pays more than an arbitrary long entry with the same management. Rules frozen in
+`config/swingbreak.yaml` (rule hash printed by the run), spec `docs/SWINGBREAK_SPEC.md`, owner decisions
+2026-11-30 (3R target, trailing off, overnight allowed, Friday 16:30 NY close, most recent swing only).
+Run once: `python -m quant_engine swingbreak-backtest` on the PC's MT5 M5 history from 2015.
+Report 2015-2019 and 2020+ separately (and 2023+), each against buy-and-hold gold and a naive long control
+with identical exits; paper (0.5% theoretical) and executable $500 account separately; years with less than
+90% M30 coverage are reported as MISSING DATA. No parameter is changed after seeing the result; no
+optimisation until all four strategies are integrated. Numbered S2 to avoid clashing with the parallel
+strategy threads; renumber on merge if wanted.

@@ -109,7 +109,7 @@ def run_backtest(m5: pd.DataFrame, cfg: BreakoutConfig, spec: InstrumentSpec, po
             "last_utc": str(m5["time"].iloc[-1]) if len(m5) else None, "d1_candles": int(len(d1)),
             "d1_incomplete": int((~d1["complete"]).sum()) if len(d1) else 0,
             "spread_from_data_share": float(np.isfinite(m.spread).mean()) if len(m.spread) else 0.0,
-            **(data_info or {})}
+            **coverage(d1, cfg.daily.min_days_in_month), **(data_info or {})}
     run = BacktestRun(cfg.model_dump(mode="json"), costs.to_dict(), swap_src, info,
                       [s.describe() for s in strats], scans, trades, events)
     bt = cfg.backtest
@@ -126,8 +126,11 @@ def run_backtest(m5: pd.DataFrame, cfg: BreakoutConfig, spec: InstrumentSpec, po
                "events": {k: int(v) for k, v in ev["kind"].value_counts().items()} if len(ev) else {},
                "blocked_reasons": ev[ev["kind"] != GENERATED]["reason"].value_counts().head(10).to_dict()
                if len(ev) else {},
-               "open_at_end": int(((ev["kind"] == GENERATED) & ~ev["status"].isin(FINAL)).sum())
-               if len(ev) and "status" in ev else 0}
+               "open_at_end": int(((ev["kind"] == GENERATED) & ~ev["status"].isin(FINAL + ("signal_expired",))).sum())
+               if len(ev) and "status" in ev else 0,
+               "signal_expired": int((ev["status"] == "signal_expired").sum()) if len(ev) and "status" in ev else 0}
+        if len(tr) and "label" in tr and (tr["label"] != "initial").any():   # Strategy 3 reclaim options
+            per["by_label"] = {lb: summary(g) for lb, g in tr.groupby("label")}
         if extras:
             per["walk_forward"] = walk_forward(s, d1, m, cfg, costs)
             per["neighbourhood"] = neighbourhood(s, d1, m, cfg, costs)
@@ -147,6 +150,20 @@ def run_backtest(m5: pd.DataFrame, cfg: BreakoutConfig, spec: InstrumentSpec, po
     run.results = res
     log.info("breakout_backtest_done", extra={"strategies": list(scans), "trades": {k: len(v) for k, v in trades.items()}})
     return run
+
+
+def coverage(d1: pd.DataFrame, min_days: int = 15) -> dict:
+    """Missing history, reported rather than filled in (owner 2026-11-30): complete D1 candles per year
+    and every month inside the data span with fewer than ``min_days`` complete D1 candles."""
+    if d1.empty:
+        return {"d1_by_year": {}, "short_months": []}
+    days = pd.DatetimeIndex(d1["day"])
+    ok = d1["complete"].to_numpy(bool)
+    by_year = pd.Series(ok, index=days).groupby(days.year).sum()
+    per_month = pd.Series(ok, index=days.to_period("M")).groupby(level=0).sum()
+    span = pd.period_range(days[0].to_period("M"), days[-1].to_period("M"), freq="M")
+    short = [str(m) for m in span if per_month.get(m, 0) < min_days]
+    return {"d1_by_year": {int(k): int(v) for k, v in by_year.items()}, "short_months": short}
 
 
 def overlap(trades: dict[str, pd.DataFrame]) -> dict:
@@ -257,11 +274,13 @@ def sized(scans: dict[str, ScanResult], cfg: BreakoutConfig, spec: InstrumentSpe
     reasons: dict[str, int] = {}
     for r in sig_rows:
         if not r["taken"]:
-            k = ("minimum lot over the risk limit" if r["reason"].startswith("skipped: minimum lot")
+            k = ("UNSIZABLE (minimum lot over the risk or margin): paper only" if r["reason"].startswith("UNSIZABLE")
                  else r["reason"].split(" on ")[0])
             reasons[k] = reasons.get(k, 0) + 1
     skipped = [r for r in sig_rows if not r["taken"]]
+    unsz = [r for r in skipped if r["reason"].startswith("UNSIZABLE")]
     return ledger, {"start_equity": equity0, "end_equity": round(equity, 2),
+                    "executable_signals": len(taken), "unsizable_paper_signals": len(unsz),
                     "return_pct": round(100 * (equity / equity0 - 1), 1), "max_drawdown_pct": round(max_dd, 1),
                     "signals": len(sig_rows), "taken": len(taken), "skipped": len(skipped),
                     "skipped_pct": round(100 * len(skipped) / len(sig_rows), 1) if sig_rows else 0.0,
@@ -317,6 +336,8 @@ def report_markdown(run: BacktestRun, title: str = "Breakout backtest") -> str:
            f"- Data: {d.get('m5_candles')} M5 candles, {d.get('first_utc')} to {d.get('last_utc')} (UTC); "
            f"{d.get('d1_candles')} D1 candles built from M5 ({d.get('d1_incomplete')} incomplete).",
            f"- Dataset: {d.get('dataset', 'stored MT5 bars')}; data quality: {d.get('quality', 'not checked')}.",
+           f"- Complete D1 candles per year: {d.get('d1_by_year')}. Months with fewer than the minimum complete "
+           f"days (no previous-month level from them, nothing filled in): {', '.join(d.get('short_months') or []) or 'none'}.",
            f"- Costs: spread = data spread (never below {run.costs['spread_floor']}), slippage {run.costs['slippage']} per fill "
            f"(targets too), commission {run.costs['commission_per_lot']}/lot. {swap_line}",
            f"- Same-candle stop and target: stop counted first. Entry: next M5 open after the D1 close.", ""]
@@ -325,7 +346,8 @@ def report_markdown(run: BacktestRun, title: str = "Breakout backtest") -> str:
         out += [f"## {s['name']} ({s['id']} {s['version']}, rules {s['rule_hash']})", "",
                 f"- Level: {s['level']}. Entry: {s['entry']}. Stop: {s['stop_loss']}. Target: {s['take_profit']}.",
                 f"- Exit: {s['exit']}. Fresh breakout: {s['reset']}.",
-                f"- Breakout events: {p['events']}; open at data end: {p['open_at_end']}; "
+                f"- Breakout events: {p['events']}; signals expired on spread: {p.get('signal_expired', 0)}; "
+                f"open at data end: {p['open_at_end']}; "
                 f"not traded because: {p['blocked_reasons'] or 'none'}.", "",
                 _summary_table({"2023+ (main)": p["main_window"], "full history": p["full_history"],
                                 "train (before split)": p["train"], "test (from split)": p["test"],
@@ -344,9 +366,12 @@ def report_markdown(run: BacktestRun, title: str = "Breakout backtest") -> str:
         o = r["overlap"]
         out += ["## Correlation between the strategies", "",
                 f"Both strategies signalled on the same breakout day {o['same_day_signals']} times "
-                f"(only A: {o['only_first']}, only B: {o['only_second']}). The risk engine treats such signals "
+                f"(only Strategy 3: {o['only_first']}, only the 20-day channel: {o['only_second']}). The risk engine treats such signals "
                 "as one exposure.", ""]
     out += ["## Sized simulation (shared risk engine, both strategies, compounding)", "",
+            "Paper results above count every signal in R. Here only **executable** signals are taken: a signal "
+            "whose 0.01 lot would exceed the risk or margin is UNSIZABLE and stays a paper signal; correlated "
+            "signals and the 1% combined cap are applied.", "",
             _table([{"run": k, **{kk: vv for kk, vv in v["summary"].items() if kk != "skipped_reasons"},
                      "skipped reasons": "; ".join(f"{a}: {b}" for a, b in v["summary"]["skipped_reasons"].items())}
                     for k, v in r["sized"].items()]), ""]
@@ -369,4 +394,9 @@ def write_report(run: BacktestRun, folder: str | Path, title: str = "Breakout ba
         eq.to_csv(out / f"equity_{sid}.csv", index=False)
     for k, v in run.results["sized"].items():
         pd.DataFrame(v["ledger"]).to_csv(out / f"ledger_{k}.csv", index=False)
+    for sid, sc in run.scans.items():            # Strategy 3: decision log and frozen monthly levels
+        if sc.decisions:
+            pd.DataFrame(sc.decisions).to_csv(out / f"decisions_{sid}.csv", index=False)
+        if sc.level_records:
+            pd.DataFrame(sc.level_records).to_csv(out / f"levels_{sid}.csv", index=False)
     return out
