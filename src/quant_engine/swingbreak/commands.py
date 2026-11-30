@@ -94,8 +94,13 @@ def run_cmd(cfg: AppConfig, config_dir: str | None, session: Any, args: Any, now
         a = session.client.call("account_info", allow_none=True)
         return float(getattr(a, "equity", 0) or getattr(a, "balance", 0) or 0) or None
 
+    from ..live.risk import OpenRiskBook
+    er = cfg.engine.risk                     # shared account rules (docs/RISK_RULES.md)
+    scfg = scfg.model_copy(update={"risk": scfg.risk.model_copy(update={
+        "risk_per_trade_pct": min(scfg.risk.risk_per_trade_pct, er.per_trade_pct),
+        "max_combined_open_pct": min(scfg.risk.max_combined_open_pct, er.max_open_risk_pct)})})
     svc = SwingbreakService(scfg, session.collector, spec, SwingbreakStore(scfg.store.path), equity=equity,
-                            now=now, point=session.symbol.point or None)
+                            book=OpenRiskBook(er.open_risk_file), now=now, point=session.symbol.point or None)
     if args.once:
         out(json.dumps(svc.cycle(), default=str))
         return 0

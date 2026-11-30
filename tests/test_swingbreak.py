@@ -500,3 +500,37 @@ def test_backtest_reports_periods_separately_missing_data_and_buy_and_hold(tmp_p
     out = write_report(run, tmp_path / "rep")
     text = out.read_text()
     assert "MISSING DATA" in text and "Buy-and-hold" not in text.split("## 2015-2019")[1].split("##")[0]
+
+
+def test_service_uses_shared_open_risk_book_across_strategies(tmp_path, cfg, spec):
+    from quant_engine.live.risk import BLOCKED, OpenRiskBook
+    from quant_engine.swingbreak.service import SwingbreakService
+    m5 = m5_from_m30(breakout_series(extra=40))
+    sig_t = slots(200)[134]
+    clock = {"now": sig_t + pd.Timedelta(minutes=6)}
+    col = FakeCollector(m5, lambda: clock["now"])
+
+    def svc_for(name, book):
+        c = cfg.model_copy(deep=True)
+        c.store.path = str(tmp_path / name / "sb.sqlite")
+        st = SwingbreakStore(c.store.path)
+        return SwingbreakService(c, col, spec, st, equity=lambda: 10000.0, book=book,
+                                 now=lambda: clock["now"]), st
+    # another strategy already holds the full 1% -> this signal is a paper signal, book unchanged
+    full = OpenRiskBook(tmp_path / "full.json")
+    full.add("orion", "x", 100.0)
+    svc, st = svc_for("a", full)
+    k = svc.cycle()["new_signals"][0]
+    assert st.get(k)["sizing"] == BLOCKED and full.total() == pytest.approx(100.0)
+    # 0.8% open elsewhere -> at most 0.2% here, so the 1% total is never exceeded
+    part = OpenRiskBook(tmp_path / "part.json")
+    part.add("orion", "x", 80.0)
+    svc, st = svc_for("b", part)
+    k = svc.cycle()["new_signals"][0]
+    r = st.get(k)
+    assert r["sizing"] == EXECUTABLE and r["risk_pct"] <= 0.2 + 1e-9
+    assert part.total() <= 100.0 + 1e-9 and len(part.positions) == 2
+    # expiry releases the open risk
+    clock["now"] = sig_t + pd.Timedelta(minutes=16)
+    svc.cycle()
+    assert OpenRiskBook(tmp_path / "part.json").total() == pytest.approx(80.0)

@@ -7,7 +7,8 @@
 * ``events``: append-only history (triggers refuse UPDATE/DELETE); setups cannot be deleted.
 
 Paper (theoretical) results and executable-account results are kept in separate columns:
-``paper_*`` for every signal, ``sizing``/``lots`` for whether the owner's account could take it.
+``paper_*`` for every signal, ``sizing`` (EXECUTABLE / UNSIZABLE / BLOCKED_OPEN_RISK) and ``lots``
+for whether the owner's account could take it.
 """
 from __future__ import annotations
 
@@ -190,7 +191,7 @@ class SwingbreakStore:
     def open_risk_pct(self) -> float:
         """% of equity at risk in this strategy's open, executable, not-expired signals."""
         return float(sum(r["risk_pct"] or 0 for r in self.open_signals()
-                         if r["sizing"] == "ok" and r["status"] in (PENDING_APPROVAL, APPROVED)))
+                         if r["sizing"] == "EXECUTABLE" and r["status"] in (PENDING_APPROVAL, APPROVED)))
 
     def performance(self) -> dict:
         """Paper (every signal, theoretical) and executable-account results, reported separately."""
@@ -206,7 +207,7 @@ class SwingbreakStore:
                     "profit_factor": round(sum(w) / neg, 2) if neg > 0 else None}
         done = [r for r in rows if r["paper_status"] in FINAL_PAPER and r["paper_r"] is not None]
         return {"paper_all_signals": s([r["paper_r"] for r in done]),
-                "executable_on_account": s([r["paper_r"] for r in done if r["sizing"] == "ok"]),
-                "unsizable_signals": sum(r["sizing"] == "unsizable" for r in rows),
-                "cap_blocked_signals": sum(r["sizing"] == "combined_risk_cap" for r in rows),
+                "executable_on_account": s([r["paper_r"] for r in done if r["sizing"] == "EXECUTABLE"]),
+                "unsizable_signals": sum(r["sizing"] == "UNSIZABLE" for r in rows),
+                "blocked_open_risk_signals": sum(r["sizing"] == "BLOCKED_OPEN_RISK" for r in rows),
                 "signals": len(rows), "rejected_setups": len(self.setups(100000)) - len(rows)}

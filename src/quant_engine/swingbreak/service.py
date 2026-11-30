@@ -8,9 +8,10 @@ Each :meth:`SwingbreakService.cycle`:
 2. replays the strategy with :func:`.rules.scan` (identical code to the backtest);
 3. stores and logs every new swing (confirmed or rejected) and every new broken level (signal or
    rejected setup). The key is stored BEFORE any publication, so a restart never repeats a signal;
-4. sizes new signals at 0.5% with the combined 1% cap over this strategy's open signals plus the
-   ``external_open_risk_pct`` the integration layer supplies (0 until it exists). Unsizable or
-   cap-blocked signals stay as paper signals;
+4. sizes new signals through the shared account rules (``live/risk.py``): 0.5% per trade, 1% combined
+   open risk across ALL strategies via the shared :class:`~quant_engine.live.risk.OpenRiskBook`.
+   EXECUTABLE signals are added to the book and removed when they expire or their paper trade ends;
+   UNSIZABLE / BLOCKED_OPEN_RISK signals stay paper signals and add no open risk;
 5. expires signals not approved within ``expiry_minutes`` or after price ran ``max_chase_r`` past
    entry / touched the stop, and updates paper outcomes.
 """
@@ -24,14 +25,15 @@ from typing import Any, Callable
 import pandas as pd
 
 from ..instruments import InstrumentSpec
+from ..live.risk import OpenRiskBook
 from ..logging_setup import get_logger
 from ..mt5.client import MT5Error
 from ..timeframes import Timeframe
 from .bars import market_open_at
-from .config import SwingbreakConfig
+from .config import STRATEGY_ID, SwingbreakConfig
 from .risk import size_signal
 from .rules import PENDING, SIGNAL, costs_of, scan
-from .store import EXPIRED, PENDING_APPROVAL, SwingbreakStore
+from .store import EXPIRED, FINAL_PAPER, PENDING_APPROVAL, SwingbreakStore
 
 log = get_logger(__name__)
 LOOKBACK_DAYS = 90     # >= ATR warm-up, swing window, ATR band (20 days) and D1 SMA50 filter
@@ -46,14 +48,14 @@ class SwingbreakService:
 
     def __init__(self, cfg: SwingbreakConfig, collector: Any, spec: InstrumentSpec, store: SwingbreakStore, *,
                  equity: Callable[[], float | None] | None = None,
-                 external_open_risk_pct: Callable[[], float] | None = None,
+                 book: OpenRiskBook | None = None,
                  now: Callable[[], pd.Timestamp] | None = None, point: float | None = None,
                  lookback_days: int = LOOKBACK_DAYS) -> None:
         if cfg.mode == "off":
             raise ValueError("swingbreak mode is off in swingbreak.yaml")
         self.cfg, self.collector, self.spec, self.store = cfg, collector, spec, store
         self.equity = equity or (lambda: None)
-        self.external = external_open_risk_pct or (lambda: 0.0)
+        self.book = book
         self.now = now or (lambda: pd.Timestamp.now(tz="UTC"))
         self.point = point or spec.point
         self.lookback = lookback_days
@@ -99,6 +101,7 @@ class SwingbreakService:
                 why = self._expiry_reason(r, m5, m5t, now)
                 if why:
                     self.store.expire(r["key"], why)
+                    self._release(r["key"])
                     out["expired"].append(r["key"])
                     log.info("swingbreak_signal_expired", extra={"key": r["key"], "reason": why})
             e = by_key.get(r["key"])
@@ -107,6 +110,8 @@ class SwingbreakService:
                 new = self.store.update_paper(r["key"], e.trade.to_dict())
                 if new and new["paper_status"] != before:
                     out["updated"] += 1
+                    if new["paper_status"] in FINAL_PAPER:
+                        self._release(r["key"])
         p = state_path(self.cfg)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"time": now.isoformat(), "data_last_close": last_close.isoformat(),
@@ -125,7 +130,7 @@ class SwingbreakService:
                "checks": ev.checks, "explanation": ev.explanation, "created_at": now.isoformat()}
         if ev.kind == SIGNAL:
             equity = self.equity() or cfg.risk.account_equity
-            open_risk = self.store.open_risk_pct() + float(self.external() or 0.0)
+            open_risk = (100 * self.book.total() / equity) if self.book is not None else self.store.open_risk_pct()
             d = size_signal(self.spec, cfg.risk, equity, ev.entry_ref, ev.stop, open_risk,
                             extra_cost=cfg.guards.slippage_points * self.spec.tick_size)
             row.update(sizing=d.reason, lots=d.lots, risk_pct=d.risk_pct, risk_money=d.risk_money,
@@ -134,10 +139,16 @@ class SwingbreakService:
                 row["status"] = EXPIRED
                 row["codes"] = "expired:first seen after the approval window"
         if self.store.insert_setup(row):
+            if self.book is not None and row.get("sizing") == "EXECUTABLE" and row.get("status") != EXPIRED:
+                self.book.add(STRATEGY_ID, ev.key, float(row["risk_money"]))
             (out["new_signals"] if ev.kind == SIGNAL else out["new_rejected"]).append(ev.key)
             log.info("swingbreak_" + ("signal" if ev.kind == SIGNAL else "setup_rejected"),
                      extra={"key": ev.key, "codes": row["codes"], "sizing": row.get("sizing"),
                             "lots": row.get("lots"), "level": ev.swing.level, "close": ev.breakout_close})
+
+    def _release(self, key: str) -> None:
+        if self.book is not None:
+            self.book.close(STRATEGY_ID, key)
 
     def _expiry_reason(self, r: dict, m5: pd.DataFrame, m5t: pd.DatetimeIndex, now: pd.Timestamp) -> str:
         if r["expiry_time"] and now > pd.Timestamp(r["expiry_time"]):

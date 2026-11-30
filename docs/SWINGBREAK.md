@@ -14,8 +14,8 @@ Every parameter lives in `config/swingbreak.yaml`; changing a rule means a new `
 | Close Friday 16:30 New York | `exits.friday_close_ny: "16:30"`, DST-correct | `test_friday_1630_new_york_close` |
 | Code name `swingbreak` | package `quant_engine.swingbreak`, config `swingbreak.yaml` | - |
 | 2015-2019 and 2020+ reported separately, vs buy-and-hold | `backtest.periods`, `swingbreak.backtest` | `test_backtest_reports_periods_separately_missing_data_and_buy_and_hold` |
-| $500 account, 0.5% per trade, 1% combined cap | `risk.*` (validator refuses > 0.5% / > 1%) | `test_sizing_500_unsizable_and_10000_executable`, `test_combined_open_risk_never_above_1pct` |
-| Min lot above the risk -> UNSIZABLE, kept as a paper signal; stop never tightened | `risk.size_signal`, `service` stores the signal with `sizing: unsizable` | `test_stop_is_never_tightened_to_fit_account`, `test_service_marks_unsizable_with_wide_stop` |
+| $500 account, 0.5% per trade, 1% combined cap across all strategies | shared `live/risk.py` (`size_signal` + `OpenRiskBook`, docs/RISK_RULES.md) via `swingbreak/risk.py`; `risk.*` validator refuses > 0.5% / > 1% | `test_sizing_500_unsizable_and_10000_executable`, `test_combined_open_risk_never_above_1pct`, `test_service_uses_shared_open_risk_book_across_strategies` |
+| Min lot above the risk -> UNSIZABLE (no room left -> BLOCKED_OPEN_RISK), kept as a paper signal; stop never tightened | `risk.size_signal`, `service` stores the signal with its `sizing` status | `test_stop_is_never_tightened_to_fit_account`, `test_service_marks_unsizable_with_wide_stop` |
 | Paper vs executable performance reported separately | `store.performance()`, backtest `paper_account` / `executable_account` | same tests |
 | Missing history reported, never invented | backtest coverage per period and year: `MISSING DATA` below `min_coverage_pct` | backtest test |
 
@@ -59,6 +59,8 @@ python -m quant_engine swingbreak-status              # active level, stored sig
 
 * No real-data result exists yet; the historical run needs the M5 history on the owner's PC.
 * Swap is not included until a broker swap value is in `instruments.yaml` (the report says so).
-* The combined 1% cap counts this strategy's own open signals plus `external_open_risk_pct`, which the
-  future integration layer of all four strategies will supply (0 until then).
+* The combined 1% cap uses the shared open-risk file (`engine.yaml` `risk.open_risk_file`). An EXECUTABLE
+  signal counts from the moment it is stored until it expires unapproved or its paper trade ends. GUESS:
+  approved signals are not yet linked to your real fills, so a trade you close early by hand still counts
+  until the paper trade ends.
 * Holidays without data count as gaps (a swing window across them is rejected, logged as `data_gap`).
