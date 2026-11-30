@@ -36,6 +36,7 @@ class SentSignal:
     r: float | None = None
     alerts: list[str] = field(default_factory=list)   # news event times already alerted
     extra: dict = field(default_factory=dict)          # mode-specific data (london: lots per side)
+    sizing: str = "EXECUTABLE"     # EXECUTABLE, or UNSIZABLE / BLOCKED_OPEN_RISK = paper signal (live/risk.py)
 
     @property
     def key(self) -> str:

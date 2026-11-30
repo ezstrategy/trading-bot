@@ -10,10 +10,9 @@ import pytest
 from quant_engine import cli
 from quant_engine.instruments import InstrumentSpec
 from quant_engine.orion import BUY, SELL, scan
-from quant_engine.orion.config import RiskConfig
 from quant_engine.orion.manage import (BE_HIT, EXPIRED_CHASE, EXPIRED_STOP, EXPIRED_TIME, FORCE_CLOSE, OPEN, SL_HIT,
                                        TIME_EXIT, TP_HIT, TRAIL_HIT, approval_expiry, simulate)
-from quant_engine.orion.risk import COMBINED_CAP, SIZABLE, UNSIZABLE, Exposure, size_signal
+from quant_engine.orion.risk import BLOCKED, EXECUTABLE, UNSIZABLE, AccountRules, OpenRiskBook, size_orion
 from quant_engine.orion.rules import OrionSignal
 from quant_engine.orion.service import OrionService
 from quant_engine.orion.store import APPROVED, DECLINED, EXPIRED, PENDING, OrionStore, StoreError
@@ -119,43 +118,44 @@ def test_expiry_time_chase_and_stop_touch():
     assert approval_expiry(sig(), touch, c, T0 + pd.Timedelta(minutes=10))[0] == EXPIRED_STOP
 
 
-# ------------------------------------------------------------------ owner risk decisions (2026-11-30)
+# ------------------------------------------------------------------ owner risk decisions (2026-11-30), shared rules
+RULES = AccountRules()
+SLIP = 0.04                                                     # 2 x 2 points x 0.01 (GUESS in risk.py)
+
+
 def test_unsizable_on_500_account_is_kept_and_stop_untouched():
-    rc = RiskConfig()
-    d = size_signal(2000.0, 1996.0, SPEC, 500, rc)                 # 0.01 lot x $4 = $4 = 0.8% > 0.5%
-    assert d.status == UNSIZABLE and not d.executable and d.lots == 0 and d.min_lot_risk_pct == pytest.approx(0.8)
-    assert "stop not tightened" in d.reason
+    d = size_orion(2000.0, 1996.0, SPEC, 500, RULES)            # 0.01 lot x $4.04 = 0.81% > 0.5%
+    assert d.status == UNSIZABLE and not d.executable and d.lots == 0
+    assert d.min_lot_risk_pct == pytest.approx(100 * 0.01 * (4 + SLIP) * 100 / 500)
+    assert "stop not changed" in d.note
 
 
-def test_sizable_at_half_percent():
-    d = size_signal(2000.0, 1998.0, SPEC, 500, RiskConfig())       # $2 at 0.01 lot = 0.4%
-    assert d.status == SIZABLE and d.lots == 0.01 and d.risk_pct == pytest.approx(0.4) and d.risk_money == 2.0
-    big = size_signal(2000.0, 1996.0, SPEC, 10_000, RiskConfig())  # $50 budget / $400 per lot
+def test_executable_at_half_percent_costs_included():
+    d = size_orion(2000.0, 1998.0, SPEC, 500, RULES)            # $2.04 at 0.01 lot = 0.41%
+    assert d.status == EXECUTABLE and d.lots == 0.01 and d.risk_money == pytest.approx(2.04)
+    big = size_orion(2000.0, 1996.0, SPEC, 10_000, RULES)       # $50 budget / $404 per lot
     assert big.lots == 0.12 and big.risk_pct <= 0.5
 
 
 def test_combined_open_risk_never_above_one_percent():
-    rc = RiskConfig()
-    other = [Exposure("london", "x", 0.5), Exposure("swingbreak", "y", 0.4)]
-    d = size_signal(2000.0, 1999.0, SPEC, 1000, rc, other)         # room 0.1% = $1 -> 0.01 lot ($1)
-    assert d.status == SIZABLE and d.risk_pct == pytest.approx(0.1) and "reduced" in d.reason
-    full = [Exposure("london", "x", 0.5), Exposure("swingbreak", "y", 0.5)]
-    d = size_signal(2000.0, 1999.0, SPEC, 1000, rc, full)
-    assert d.status == COMBINED_CAP and not d.executable
-    for used in np.linspace(0, 1, 11):
-        d = size_signal(2000.0, 1999.5, SPEC, 10_000, rc, [Exposure("x", "k", float(used))])
-        assert used + d.risk_pct <= 1.0 + 1e-9
+    d = size_orion(2000.0, 1999.0, SPEC, 1000, RULES, open_risk_money=9.0)     # room 0.1% = $1
+    assert d.status == BLOCKED and not d.executable                              # 0.01 lot = $1.04
+    d = size_orion(2000.0, 1999.0, SPEC, 10_000, RULES, open_risk_money=80.0)  # room $20
+    assert d.status == EXECUTABLE and d.risk_money <= 20 and "reduced" in d.note
+    for used in np.linspace(0, 100, 11):
+        d = size_orion(2000.0, 1999.5, SPEC, 10_000, RULES, open_risk_money=float(used))
+        assert used + d.risk_money <= 100 + 1e-6
 
 
 def test_equity_fallback_is_the_500_account():
-    assert size_signal(2000.0, 1998.0, SPEC, None, RiskConfig()).equity == 500
+    assert size_orion(2000.0, 1998.0, SPEC, None, RULES).risk_pct == pytest.approx(100 * 2.04 / 500)
 
 
 # ------------------------------------------------------------------ store
 def test_store_unique_permanent_and_approval_flow(tmp_path):
     st = OrionStore(tmp_path / "o.sqlite")
     s = sig()
-    d = size_signal(s.entry, s.stop, SPEC, 10_000, RiskConfig())
+    d = size_orion(s.entry, s.stop, SPEC, 10_000, RULES)
     assert st.add_signal(s, d, T0) and not st.add_signal(s, d, T0)      # duplicate refused
     assert st.get(s.key)["approval"] == PENDING
     with pytest.raises(StoreError):
@@ -178,17 +178,15 @@ def test_store_unique_permanent_and_approval_flow(tmp_path):
 
 def test_paper_and_executable_reported_separately(tmp_path):
     st = OrionStore(tmp_path / "o.sqlite")
-    rc = RiskConfig()
     a, b = sig(key="a"), sig(key="b")
-    st.add_signal(a, size_signal(a.entry, a.stop, SPEC, 10_000, rc), T0)          # executable
-    st.add_signal(b, size_signal(b.entry, b.stop, SPEC, 500, rc), T0)             # unsizable
+    st.add_signal(a, size_orion(a.entry, a.stop, SPEC, 10_000, RULES), T0)        # executable
+    st.add_signal(b, size_orion(b.entry, b.stop, SPEC, 500, RULES), T0)           # unsizable
     win = simulate(a, path(flat(1) + [(2000, 2008.5, 2000, 2008)]), cfg())
     st.update_paper("a", win, T0)
     st.update_paper("b", win, T0)
     p = st.performance()
     assert p["paper_all_signals"]["trades"] == 2 and p["paper_all_signals"]["total_r"] == 4.0
     assert p["executable_account"]["trades"] == 1 and p["unsizable_or_capped"] == 1
-    assert st.open_risk() == []                     # finished trades hold no risk
 
 
 # ------------------------------------------------------------------ service
@@ -206,16 +204,20 @@ def test_service_stores_once_logs_rejections_and_tracks(tmp_path):
     t = m15_close_of_bar(dl[-1], 120)
     clock = {"now": t + pd.Timedelta(minutes=5, seconds=10)}
     st = OrionStore(tmp_path / "o.sqlite")
+    book = OpenRiskBook(tmp_path / "open_risk.json")
     svc = OrionService(cfg(), FakeCollector(m5, lambda: clock["now"]), SPEC, st, now=lambda: clock["now"],
-                       equity=lambda: 500.0)
+                       equity=lambda: 10_000.0, book=book)
     out = svc.cycle()
     assert out["data_ok"] and len(out["new_signals"]) == 1
     row = st.get(out["new_signals"][0])
-    assert row["size_status"] in (UNSIZABLE, SIZABLE) and row["approval"] == PENDING
+    assert row["size_status"] == EXECUTABLE and row["approval"] == PENDING
+    assert book.total() == pytest.approx(row["risk_money"])          # reserved in the SHARED ledger
+    assert OpenRiskBook(tmp_path / "open_risk.json").total() == pytest.approx(row["risk_money"])
     assert svc.cycle()["new_signals"] == []                          # never twice
     clock["now"] = t + pd.Timedelta(minutes=30)
     out = svc.cycle()
     assert out["expired"] == [row["key"]] and st.get(row["key"])["approval"] == EXPIRED
+    assert book.total() == 0                                         # released when it expired
     clock["now"] = t + pd.Timedelta(hours=9)
     svc.cycle()
     assert st.get(row["key"])["paper_status"] != "open"
@@ -225,24 +227,29 @@ def test_service_ignores_old_signals_and_stale_feed(tmp_path):
     m5, dl, _ = scenario(BUY, breakout_bar=120)
     t = m15_close_of_bar(dl[-1], 120)
     st = OrionStore(tmp_path / "o.sqlite")
+    book = OpenRiskBook(tmp_path / "r.json")
     late = t + pd.Timedelta(hours=1)
-    assert OrionService(cfg(), FakeCollector(m5, lambda: late), SPEC, st, now=lambda: late).cycle()["new_signals"] == []
+    assert OrionService(cfg(), FakeCollector(m5, lambda: late), SPEC, st, now=lambda: late,
+                        book=book).cycle()["new_signals"] == []
     cut = m5[m5["time"] < t - pd.Timedelta(hours=1)]
-    out = OrionService(cfg(), FakeCollector(cut, lambda: t), SPEC, st, now=lambda: t).cycle()
+    out = OrionService(cfg(), FakeCollector(cut, lambda: t), SPEC, st, now=lambda: t, book=book).cycle()
     assert not out["data_ok"] and "not current" in out["note"]
     with pytest.raises(ValueError):
-        OrionService(cfg(mode="off"), FakeCollector(m5, lambda: t), SPEC, st)
+        OrionService(cfg(mode="off"), FakeCollector(m5, lambda: t), SPEC, st, book=book)
 
 
 def test_service_respects_other_strategies_open_risk(tmp_path):
     m5, dl, _ = scenario(BUY, breakout_bar=120)
     t = m15_close_of_bar(dl[-1], 120) + pd.Timedelta(minutes=5, seconds=5)
     st = OrionStore(tmp_path / "o.sqlite")
-    full = lambda: [Exposure("london", "x", 0.5), Exposure("swingbreak", "y", 0.5)]   # noqa: E731
+    book = OpenRiskBook(tmp_path / "r.json")
+    book.add("london", "x", 500.0)                                   # 0.5% of $100k
+    book.add("swingbreak", "y", 500.0)                               # combined limit reached
     svc = OrionService(cfg(), FakeCollector(m5, lambda: t), SPEC, st, now=lambda: t, equity=lambda: 100_000.0,
-                       other_exposures=full)
+                       book=book)
     key = svc.cycle()["new_signals"][0]
-    assert st.get(key)["size_status"] == COMBINED_CAP and st.get(key)["executable"] == 0
+    assert st.get(key)["size_status"] == BLOCKED and st.get(key)["executable"] == 0
+    assert book.total() == 1000.0                                    # paper signal adds no risk
 
 
 # ------------------------------------------------------------------ CLI

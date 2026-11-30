@@ -6,10 +6,13 @@ Each :meth:`OrionService.cycle`:
    (nothing is decided from a stale feed while the market is open);
 2. replays the rules with :func:`.rules.scan` (the same code a backtest uses), with the live
    quote as the entry price when the entry M5 candle has only just opened;
-3. stores and logs each new signal whose entry time is inside the approval window, with its size
-   decision (0.5% per trade, 1% combined across strategies, UNSIZABLE kept as paper), and each new
-   rejected setup of the last ``rejection_window_hours``;
-4. expires pending signals (time, chase, stop touch) and updates every unfinished paper outcome.
+3. stores and logs each new signal whose entry time is inside the approval window, sized with the
+   SHARED account rules (0.5% per trade, 1% combined open risk read from the shared
+   ``OpenRiskBook``; UNSIZABLE / BLOCKED_OPEN_RISK kept as paper signals). EXECUTABLE signals are
+   added to the shared book; and each new rejected setup of the last ``rejection_window_hours``;
+4. expires pending signals (time, chase, stop touch) and updates every unfinished paper outcome;
+   a signal leaves the shared book when it is declined, expires or finishes, and counts 0 once its
+   stop is at break-even.
 
 Telegram delivery is not wired in this version (paper mode only). MT5 errors are logged and the
 cycle is retried; nothing is stored from a failed read.
@@ -27,7 +30,7 @@ from ..mt5.client import MT5Error
 from ..timeframes import Timeframe
 from .config import OrionConfig
 from .manage import approval_expiry, simulate
-from .risk import Exposure, size_signal
+from .risk import STRATEGY, AccountRules, OpenRiskBook, size_orion
 from .rules import NewsLookup, OrionSignal, Quote, scan
 from .store import PENDING, OrionStore
 
@@ -59,8 +62,9 @@ class OrionService:
     """Generates and tracks Orion signals from live MT5 data (paper mode)."""
 
     def __init__(self, cfg: OrionConfig, collector: Any, spec: InstrumentSpec, store: OrionStore, *,
+                 rules: AccountRules | None = None, book: OpenRiskBook | None = None,
                  equity: Callable[[], float | None] | None = None, quote: Callable[[], Quote | None] | None = None,
-                 other_exposures: Callable[[], list[Exposure]] | None = None, news: NewsLookup | None = None,
+                 news: NewsLookup | None = None,
                  now: Callable[[], pd.Timestamp] | None = None, point: float | None = None,
                  lookback_days: int = LOOKBACK_DAYS, rejection_window_hours: float = 24.0) -> None:
         if cfg.mode == "off":
@@ -68,17 +72,13 @@ class OrionService:
         self.cfg, self.collector, self.spec, self.store = cfg, collector, spec, store
         self.equity = equity or (lambda: None)
         self.quote = quote or (lambda: None)
-        self.other_exposures = other_exposures or (lambda: [])
+        self.rules = rules or AccountRules()
+        self.book = book or OpenRiskBook(self.rules.open_risk_file)
         self.news = news
         self.now = now or (lambda: pd.Timestamp.now(tz="UTC"))
         self.point = point or spec.point
         self.lookback = lookback_days
         self.rej_window = pd.Timedelta(hours=rejection_window_hours)
-
-    def exposures(self) -> list[Exposure]:
-        """Open risk of this strategy (from the store) plus what other strategies report."""
-        own = [Exposure("orion", k, p) for k, p in self.store.open_risk()]
-        return own + list(self.other_exposures())
 
     def cycle(self) -> dict:
         """One pass (see module docstring). Returns what happened."""
@@ -102,10 +102,13 @@ class OrionService:
         for sig in res.signals:
             if sig.expires_at <= now or self.store.has(sig.key):
                 continue
-            size = size_signal(sig.entry, sig.stop, self.spec, self.equity(), self.cfg.risk, self.exposures())
+            size = size_orion(sig.entry, sig.stop, self.spec, self.equity(), self.rules, self.book.total())
             if self.store.add_signal(sig, size, now):
+                if size.executable:
+                    self.book.add(STRATEGY, sig.key, size.risk_money)
                 out["new_signals"].append(sig.key)
-                log.info("orion_signal", extra={**sig.to_dict(), "size": size.to_dict()})
+                log.info("orion_signal", extra={**sig.to_dict(), "size_status": size.status, "lots": size.lots,
+                                                "risk_money": size.risk_money, "size_note": size.note})
         for rej in res.rejections:
             if now - rej.time <= self.rej_window and self.store.add_rejection(rej, now):
                 out["new_rejections"] += 1
@@ -114,12 +117,17 @@ class OrionService:
             why = approval_expiry(signal_from_row(row), m5, self.cfg, now, self.point)
             if why:
                 self.store.expire(row["key"], now, f"{why[0]}: {why[1]}")
+                self.book.close(STRATEGY, row["key"])
                 out["expired"].append(row["key"])
                 log.info("orion_signal_expired", extra={"key": row["key"], "why": why[0]})
         for row in self.store.unfinished():
             r = simulate(signal_from_row(row), m5, self.cfg, as_of=now, point=self.point)
             if self.store.update_paper(row["key"], r, now):
                 out["paper_updates"] += 1
+            if r.final or row["approval"] in ("declined", "expired"):
+                self.book.close(STRATEGY, row["key"])
+            elif r.breakeven_moved:
+                self.book.update(STRATEGY, row["key"], 0.0)
         return out
 
     def run_forever(self, poll_seconds: float = 30.0, stop: Callable[[], bool] = lambda: False) -> None:

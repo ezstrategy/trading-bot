@@ -162,19 +162,14 @@ class FiltersConfig(_Strict):
 
 
 class RiskConfig(_Strict):
-    account_equity_fallback: float = Field(500, gt=0)
-    risk_per_trade_pct: float = Field(0.5, gt=0)
-    max_combined_open_pct: float = Field(1.0, gt=0)
+    """Orion-only risk switch. Risk amounts (0.5% per trade, 1% combined, $500 fallback) are the
+    shared account rules in ``engine.yaml`` -> ``risk`` (see :mod:`.risk`), not duplicated here."""
     manual_approval_required: bool = True
 
     @model_validator(mode="after")
-    def _limits(self) -> "RiskConfig":
+    def _approval(self) -> "RiskConfig":
         if not self.manual_approval_required:
             raise ValueError("manual_approval_required cannot be switched off (signals only)")
-        if self.risk_per_trade_pct > self.max_combined_open_pct:
-            raise ValueError("risk_per_trade_pct is above max_combined_open_pct")
-        if self.max_combined_open_pct > 1.0:
-            raise ValueError("max_combined_open_pct may not exceed 1.0 (owner 2026-11-30)")
         return self
 
 

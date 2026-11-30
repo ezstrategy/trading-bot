@@ -49,8 +49,18 @@ class TimeframesConfig(BaseModel):
 
 class RiskConfig(BaseModel):
     per_trade_pct: float = Field(0.5, gt=0, le=5)
-    # owner rule 2026-11-27: skip a signal when the minimum lot would risk more than per_trade_pct
+    # owner 2026-11-30: combined open risk across all strategies never above this (live/risk.py)
+    max_open_risk_pct: float = Field(1.0, gt=0, le=10)
+    open_risk_file: str = "data/open_risk.json"
+    leverage: float = Field(500.0, gt=0)
+    # legacy flag for live.sizing.lot_size callers; live/risk.size_signal marks such signals UNSIZABLE
     skip_if_min_lot_over: bool = True
+
+    @model_validator(mode="after")
+    def _open_cap_covers_one_trade(self) -> "RiskConfig":
+        if self.max_open_risk_pct < self.per_trade_pct:
+            raise ValueError("risk.max_open_risk_pct must be >= risk.per_trade_pct")
+        return self
 
 
 class LoggingConfig(BaseModel):

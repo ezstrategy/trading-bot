@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from .manage import TradeResult
-from .risk import SizeDecision
+from .risk import SizingDecision
 from .rules import OrionSignal, Rejection
 
 PENDING, APPROVED, DECLINED, EXPIRED = "pending_approval", "approved", "declined", "expired"
@@ -73,7 +73,7 @@ class OrionStore:
         self._db.execute("INSERT INTO events (key, time, kind, detail) VALUES (?,?,?,?)",
                          (key, _iso(time), kind, detail if isinstance(detail, str) else json.dumps(detail, default=str)))
 
-    def add_signal(self, sig: OrionSignal, size: SizeDecision, now: pd.Timestamp) -> bool:
+    def add_signal(self, sig: OrionSignal, size: SizingDecision, now: pd.Timestamp) -> bool:
         """Store a new signal; False (and nothing changes) if its key exists already."""
         with self._lock, self._db:
             cur = self._db.execute(
@@ -84,9 +84,12 @@ class OrionStore:
                 (sig.key, sig.strategy, sig.version, sig.rule_hash, sig.direction, sig.day, _iso(sig.signal_time),
                  _iso(now), sig.level_name, sig.level, sig.entry, sig.stop, sig.target, sig.risk_price, sig.rr, sig.atr,
                  sig.spread, _iso(sig.expires_at), sig.reason, json.dumps(sig.to_dict(), default=str), size.status,
-                 int(size.executable), size.lots, size.risk_pct, size.risk_money, size.reason, PENDING, _iso(now)))
+                 int(size.executable), size.lots, round(size.risk_pct, 4), round(size.risk_money, 2), size.note, PENDING,
+                 _iso(now)))
             if cur.rowcount:
-                self._event(sig.key, now, "generated", {"size": size.to_dict()})
+                self._event(sig.key, now, "generated", {"size": {"status": size.status, "lots": size.lots,
+                                                                 "risk_money": size.risk_money, "note": size.note,
+                                                                 "min_lot_risk_pct": size.min_lot_risk_pct}})
             return bool(cur.rowcount)
 
     def add_rejection(self, rej: Rejection, now: pd.Timestamp) -> bool:
@@ -161,12 +164,6 @@ class OrionStore:
 
     def unfinished(self) -> list[dict]:
         return [dict(r) for r in self._db.execute("SELECT * FROM signals WHERE paper_status='open'")]
-
-    def open_risk(self) -> list[tuple[str, float]]:
-        """(key, risk %) of executable signals that still hold risk: pending approval, or approved
-        and not finished on paper."""
-        q = ("SELECT key, risk_pct FROM signals WHERE executable=1 AND paper_status='open' AND approval IN (?,?)")
-        return [(r["key"], float(r["risk_pct"] or 0)) for r in self._db.execute(q, (PENDING, APPROVED))]
 
     def performance(self) -> dict:
         """Paper results (every finished signal) and executable-account results (only signals that

@@ -116,19 +116,30 @@ Backtest resolution (for the later unified backtest): exits checked on M5 bars f
 - **ATR14 (M15), Wilder:** `TR = max(H−L, |H−Cprev|, |L−Cprev|)`; first ATR = mean of the first 14 TR; then `ATR = (ATR_prev × 13 + TR) / 14`. Computed on completed M15 only, warm-up of at least 100 M15 bars before first use. A missing M15 resets nothing; TR uses the previous **existing** close (gap included in TR, which is correct for risk).
 - **PDH / PDL:** max high / min low of all M5 bars of day D-1.
 - **ATR percentile (optional filter):** rank of the current ATR among the ATRs of the last 20 trading days of M15 bars (strictly earlier bars).
-- **Position size (shown in the signal):** `lots = floor_to_lot_step(equity × 0.5% / (stop distance × value per 1.0 price unit per lot))`, from the broker's symbol spec. If 0.01 lot already risks more than 0.5%, the signal is still logged but marked `unsizable` (stop is never moved).
+- **Position size (shown in the signal):** shared `size_signal`: loss per lot = (|entry − stop| + slippage) × contract size + commission; lots = allowed risk / loss per lot, rounded down to the broker's lot step. See section 5.
 
-## 5. Risk settings (module-local)
+## 5. Risk settings (shared account rules)
 
-- `risk_per_trade_pct: 0.5` (this module only; the shared `engine.yaml` risk is not touched).
-- `max_combined_open_pct: 1.0` across strategies. The module checks it against an exposure list that the later integration layer supplies (open + approved signals of all four strategies). Until that layer exists it counts only its own signals.
-- `manual_approval_required: true`, not switchable to auto in this module.
+Orion sizes through the shared account rules (`live/risk.py`, `docs/RISK_RULES.md`, `engine.yaml` -> `risk`),
+which it reads but never changes:
+
+- 0.5% of equity per trade ($2.50 on the $500 fallback account), at Orion's own ATR stop, costs included
+  (spread is already in entry/stop; slippage on both fills is added: GUESS 2 points per fill).
+- At most 1% combined open risk across every strategy, through the shared `OpenRiskBook`
+  (`data/open_risk.json`). A signal gets at most the room left, at the same stop (fewer lots, never a
+  tighter stop).
+- `UNSIZABLE` (minimum lot would risk more than 0.5%) and `BLOCKED_OPEN_RISK` (no room left under 1%)
+  signals are kept and followed as paper signals; they add no open risk.
+- An `EXECUTABLE` signal is added to the shared book when it is generated (pending approval reserves the
+  risk) and removed when it is declined, expires or finishes on paper; its risk counts 0 once break-even
+  has moved the stop to entry.
+- `manual_approval_required: true` in `orion.yaml`, which cannot be switched off.
 
 ## 6. What every signal stores
 
-id/key, strategy + version, direction, day D, breakout M15 open/close (UTC), signal time (UTC), level (PDH/PDL), breakout close, entry reference, stop, TP, R in price, R:R, ATR, SMA200, Close(D-1), spread at signal, suggested lots at 0.5% (or `unsizable`), expiry time, filters that were checked and their values, plain-English reason (e.g. "BUY: D1 close 4,012.3 above SMA200 3,780.1; M15 closed 4,028.6 above PDH 4,025.9"), status (pending approval / approved / expired / closed).
+id/key, strategy + version, direction, day D, breakout M15 open/close (UTC), signal time (UTC), level (PDH/PDL), breakout close, entry reference, stop, TP, R in price, R:R, ATR, SMA200, Close(D-1), spread at signal, suggested lots and size status (`EXECUTABLE` / `UNSIZABLE` / `BLOCKED_OPEN_RISK`), expiry time, filters that were checked and their values, plain-English reason (e.g. "BUY: D1 close 4,012.3 above SMA200 3,780.1; M15 closed 4,028.6 above PDH 4,025.9"), status (pending approval / approved / expired / closed).
 
-**Rejected setups** are logged too, with a reason code: `trend_none`, `counter_trend`, `gap_open`, `duplicate`, `spread_wide`, `spread_vs_stop`, `after_cutoff`, `incomplete_data`, `missing_entry_bar`, `filter_<name>`, `unsizable`, `combined_risk_cap`. JSON log line + SQLite row.
+**Rejected setups** are logged too, with a reason code: `trend_none`, `counter_trend`, `gap_open`, `duplicate`, `spread_wide`, `spread_vs_stop`, `after_cutoff`, `incomplete_data`, `missing_entry_bar`, `filter_<name>`, plus `atr_warmup`, `prev_day_missing`, `sma_data_insufficient` (section 8). Size outcomes are stored on the signal, not as rejections. JSON log line + SQLite row.
 
 ## 7. Implementation notes (decisions made while coding)
 
@@ -154,10 +165,9 @@ id/key, strategy + version, direction, day D, breakout M15 open/close (UTC), sig
 - **Paper outcome** is theoretical: filled at the reference entry, exits per section 2, stop first if
   both levels are inside one M5 candle. Approval state is kept separately (`pending_approval`,
   `approved`, `declined`, `expired`); approval only records the owner's decision.
-- **Combined risk.** `risk.size_signal()` takes the open exposures of all strategies. Today the service
-  counts its own pending/approved signals plus whatever `other_exposures` supplies; the integration
-  layer for the four strategies will supply the others. The London breakout's own risk is handled in a
-  separate thread and is not touched here.
+- **Combined risk** uses the shared `OpenRiskBook` (section 5), so it already counts every strategy that
+  registers there (the London breakout does). The London breakout's own risk change was done in its
+  own thread and is not touched here.
 - **Telegram** is not wired (paper mode only); `mode` accepts only `off` and `paper`.
 
 ## 8. Rejection codes
@@ -166,7 +176,7 @@ id/key, strategy + version, direction, day D, breakout M15 open/close (UTC), sig
 `sma_data_insufficient`, `atr_warmup`, `after_cutoff`, `missing_entry_bar`, `spread_wide`,
 `spread_vs_stop`, `filter_atr_band`, `filter_min_breakout_distance`, `filter_false_breakout`,
 `filter_news`, `filter_session`. Size outcomes (stored with every signal, not rejections):
-`sizable`, `unsizable`, `combined_cap`.
+`EXECUTABLE`, `UNSIZABLE`, `BLOCKED_OPEN_RISK`.
 
 ## 9. Files
 
@@ -179,7 +189,7 @@ src/quant_engine/orion/
   indicators.py                      SMA, true range, Wilder ATR, ATR percentile
   rules.py                           scan(): signals + rejected setups (pure, no I/O)
   manage.py                          paper trade management + approval expiry
-  risk.py                            0.5% sizing, 1% combined cap, UNSIZABLE
+  risk.py                            adapter to the shared live/risk.py rules (0.5% / 1% / UNSIZABLE)
   store.py                           SQLite: signals, rejections, append-only events
   service.py                         paper loop on live MT5 data (via the existing SafeMT5 collector)
   commands.py                        orion-scan / orion-run / orion-status / orion-approve / orion-decline
@@ -187,7 +197,7 @@ tests/orion_helpers.py               synthetic data builders (test shapes only)
 tests/test_orion_rules.py            rules, owner decisions, look-ahead, boundaries, data, filters
 tests/test_orion_trade.py            management, expiry, sizing, store, service, CLI
 ```
-Shared code reused without changes: `breakout/daily.py` (D1 builder), `instruments.py` (broker spec),
+Shared code reused without changes: `live/risk.py` (account rules + open-risk book), `breakout/daily.py` (D1 builder), `instruments.py` (broker spec),
 `data/` (collector, storage, quality), `logging_setup.py`. Changed outside the package: `cli.py`
 (sub-commands registered) and `docs/EXPERIMENT_LOG.md` (EXP-022 registration).
 
@@ -206,7 +216,7 @@ python -m quant_engine orion-decline KEY
 
 1. **The idea is very widely known.** Previous-day high/low breakouts are the most common level in retail trading, so stop-hunts just beyond them are frequent. This project's earlier research found M5 breakouts and sweeps near 50/50 after costs, and adding previous-day levels did not help the London breakout (EXP-016).
 2. **SMA200 is slow and one-sided right now.** Gold has been above its D1 SMA200 for most of 2023 onward, so almost all signals will be BUYs and SELL results will rest on very few trades. Any positive result risks being "gold went up" rather than an edge; the backtest must report long and short separately.
-3. **Stop size vs a $500 account.** 0.01 lot of gold moves about $1 per $1 move. 0.5% of $500 is $2.50, so any stop wider than $2.50 cannot be sized. With a 2×ATR M15 stop, nearly every signal will be `unsizable` on $500. The strategy can be paper-tracked, but not traded at 0.5% on that account.
+3. **Stop size vs a $500 account.** 0.01 lot of gold moves about $1 per $1 move. 0.5% of $500 is $2.50, so any stop wider than $2.50 cannot be sized. With a 2×ATR M15 stop, nearly every signal will be `UNSIZABLE` on $500. The strategy can be paper-tracked, but not traded at 0.5% on that account.
 4. **Asian-hour breakouts.** The day starts at 17:00 NY, so many first breaks happen in thin Asian trading with small ATR (tight stops) and then get hit at the London open.
 5. **News spikes** can close an M15 beyond the level and reverse within minutes; the news filter is off by default.
 6. **Broker day boundary.** If your broker's D1 uses a different close, PDH/PDL differ from what you see on your chart. Configurable, but must match.

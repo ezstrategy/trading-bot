@@ -1,88 +1,47 @@
-"""Position size shown in an Orion signal, and the cross-strategy combined-risk cap.
+"""Sizing of Orion signals through the SHARED account risk rules (``live/risk.py``).
 
-Owner decisions 2026-11-30 (apply to all four strategies):
+Owner decisions 2026-11-30 apply to all strategies and live in ``config/engine.yaml`` -> ``risk``
+(not in ``orion.yaml``): 0.5% per trade at the strategy's own stop with costs included, at most 1%
+combined open risk across every strategy (one shared :class:`~quant_engine.live.risk.OpenRiskBook`),
+UNSIZABLE / BLOCKED_OPEN_RISK signals kept as paper signals, the ATR stop never tightened.
 
-* risk per trade 0.5% of equity ($2.50 on the planned $500 account);
-* all open risk across strategies together never above 1% ($5);
-* if the broker's minimum lot would risk more than allowed, the signal is **UNSIZABLE**: it is kept
-  as a paper signal and the ATR stop is never tightened to make it fit;
-* paper performance (every signal) and executable-account performance (only signals that could be
-  sized within both limits) are reported separately.
-
-The size uses the broker's symbol specification (:class:`~quant_engine.instruments.InstrumentSpec`),
-never an assumed point value. Nothing here can place an order.
+This module only adapts an Orion signal to :func:`quant_engine.live.risk.size_signal`: the broker
+spec gives contract size and lot limits; costs not already inside entry/stop are slippage on both
+fills (the spread is already in them: BUY entries are at the ask and SELL stops trigger on the ask).
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
+from ..config import AppConfig
 from ..instruments import InstrumentSpec
-from .config import RiskConfig
+from ..live.risk import BLOCKED, EXECUTABLE, UNSIZABLE, OpenRiskBook, SizingDecision, size_signal
 
-SIZABLE, UNSIZABLE, COMBINED_CAP = "sizable", "unsizable", "combined_cap"
-
-
-@dataclass
-class Exposure:
-    """Open (or pending-approval) risk of any strategy, as % of equity."""
-    strategy: str
-    key: str
-    risk_pct: float
+STRATEGY = "orion"
+__all__ = ["AccountRules", "size_orion", "OpenRiskBook", "SizingDecision", "EXECUTABLE", "UNSIZABLE", "BLOCKED",
+           "STRATEGY"]
 
 
 @dataclass
-class SizeDecision:
-    status: str                       # sizable | unsizable | combined_cap
-    executable: bool
-    lots: float
-    risk_pct: float                   # actual % at risk with these lots (0 if not executable)
-    risk_money: float
-    equity: float
-    open_risk_pct: float              # other open risk before this signal
-    min_lot_risk_pct: float           # % the broker's minimum lot would risk at this stop
-    reason: str
+class AccountRules:
+    """The shared account settings Orion sizes with (read from engine.yaml, never changed here)."""
+    per_trade_pct: float = 0.5
+    max_open_risk_pct: float = 1.0
+    equity_fallback: float = 500.0
+    open_risk_file: str = "data/open_risk.json"
 
-    def to_dict(self) -> dict:
-        return asdict(self)
+    @classmethod
+    def from_app(cls, cfg: AppConfig) -> "AccountRules":
+        r = cfg.engine.risk
+        return cls(r.per_trade_pct, r.max_open_risk_pct, cfg.engine.live.balance_fallback, r.open_risk_file)
 
 
-def _risk_money(spec: InstrumentSpec, lots: float, distance: float) -> float:
-    return lots * spec.money_per_price_unit(1.0) * distance + spec.commission(lots)
-
-
-def _lots_within(spec: InstrumentSpec, equity: float, pct: float, distance: float) -> float:
-    """Largest lot (on the lot step) whose loss at the stop, commission included, is <= ``pct``."""
-    lots = spec.lots_for_risk(equity, pct, distance)
-    budget = equity * pct / 100.0
-    while lots > 0 and _risk_money(spec, lots, distance) > budget + 1e-9:
-        lots = spec.round_lot(lots - spec.lot_step)
-    return lots
-
-
-def size_signal(entry: float, stop: float, spec: InstrumentSpec, equity: float | None, cfg: RiskConfig,
-                open_exposures: list[Exposure] | None = None) -> SizeDecision:
-    """Suggested lots for a signal with ``entry`` and ``stop`` (stop distance includes the spread
-    because BUY entries are at the ask and SELL stops trigger on the ask)."""
-    eq = float(equity) if equity and equity > 0 else cfg.account_equity_fallback
-    dist = abs(entry - stop)
-    used = sum(max(e.risk_pct, 0.0) for e in (open_exposures or []))
-    min_pct = 100.0 * _risk_money(spec, spec.min_lot, dist) / eq if dist > 0 else float("inf")
-    base = dict(equity=eq, open_risk_pct=round(used, 4), min_lot_risk_pct=round(min_pct, 4))
-    if dist <= 0:
-        return SizeDecision(UNSIZABLE, False, 0.0, 0.0, 0.0, reason="stop distance is zero", **base)
-    full = _lots_within(spec, eq, cfg.risk_per_trade_pct, dist)
-    if full <= 0:
-        return SizeDecision(UNSIZABLE, False, 0.0, 0.0, 0.0, reason=(
-            f"UNSIZABLE: {spec.min_lot} lot risks {min_pct:.2f}% (> {cfg.risk_per_trade_pct}%) at this stop; "
-            "kept as a paper signal, stop not tightened"), **base)
-    room = cfg.max_combined_open_pct - used
-    budget = min(cfg.risk_per_trade_pct, room)
-    lots = _lots_within(spec, eq, budget, dist) if budget > 0 else 0.0
-    if lots <= 0:
-        return SizeDecision(COMBINED_CAP, False, 0.0, 0.0, 0.0, reason=(
-            f"open risk {used:.2f}% leaves {max(room, 0):.2f}% of the {cfg.max_combined_open_pct}% combined limit; "
-            "kept as a paper signal"), **base)
-    money = _risk_money(spec, lots, dist)
-    note = "" if budget >= cfg.risk_per_trade_pct else f" (reduced to fit the {cfg.max_combined_open_pct}% combined limit)"
-    return SizeDecision(SIZABLE, True, lots, round(100 * money / eq, 4), round(money, 2),
-                        reason=f"{lots} lots risk {100 * money / eq:.2f}% (${money:.2f}){note}", **base)
+def size_orion(entry: float, stop: float, spec: InstrumentSpec, equity: float | None, rules: AccountRules,
+               open_risk_money: float = 0.0) -> SizingDecision:
+    """Shared sizing decision for one Orion signal (``equity`` None -> the fallback account)."""
+    eq = float(equity) if equity and equity > 0 else rules.equity_fallback
+    slip = 2 * spec.execution.slippage_points * spec.tick_size        # GUESS: slippage on entry and exit
+    return size_signal(eq, entry, stop, per_trade_pct=rules.per_trade_pct, max_open_risk_pct=rules.max_open_risk_pct,
+                       open_risk_money=open_risk_money, contract_size=spec.contract_size, volume_min=spec.min_lot,
+                       volume_step=spec.lot_step, volume_max=spec.max_lot, cost_per_unit=slip,
+                       commission_per_lot=spec.commission_per_lot)

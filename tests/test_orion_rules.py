@@ -48,12 +48,19 @@ def test_repo_config_loads_with_approved_defaults():
     assert (c.signal.expiry_minutes, c.signal.max_chase_r) == (15, 0.3)
     assert (c.guards.max_spread, c.guards.max_spread_pct_of_stop, c.guards.spread_floor) == (0.40, 10.0, 0.08)
     assert c.filters.enabled() == []                       # every optional filter off in the baseline
-    assert (c.risk.risk_per_trade_pct, c.risk.max_combined_open_pct, c.risk.account_equity_fallback) == (0.5, 1.0, 500)
+    assert c.risk.manual_approval_required is True        # amounts come from the shared engine.yaml rules
+
+
+def test_shared_account_rules_read_from_engine_yaml():
+    from quant_engine.config import load_config
+    from quant_engine.orion.risk import AccountRules
+    r = AccountRules.from_app(load_config(REPO_CONFIG, load_env_file=False))
+    assert (r.per_trade_pct, r.max_open_risk_pct, r.equity_fallback) == (0.5, 1.0, 500)
 
 
 @pytest.mark.parametrize("bad", [{"mode": "live"}, {"risk": {"max_combined_open_pct": 1.5}},
                                  {"risk": {"manual_approval_required": False}},
-                                 {"risk": {"risk_per_trade_pct": 2.0}}, {"entry": {"last_signal_ny": "25:00"}},
+                                 {"risk": {"per_trade_pct": 2.0}}, {"entry": {"last_signal_ny": "25:00"}},
                                  {"filters": {"atr_band": {"enabled": True, "min_pct": 90, "max_pct": 20}}},
                                  {"unknown": 1}])
 def test_config_refuses_unsafe_or_invalid_values(tmp_path, bad):
@@ -66,7 +73,7 @@ def test_config_refuses_unsafe_or_invalid_values(tmp_path, bad):
 def test_rule_hash_changes_with_rules_not_with_risk():
     a = OrionConfig()
     assert a.rule_hash() != cfg(exit__stop_atr_mult=1.5).rule_hash()
-    assert a.rule_hash() == OrionConfig(risk={"account_equity_fallback": 1000}).rule_hash()
+    assert a.rule_hash() == OrionConfig(store={"path": "elsewhere.sqlite"}).rule_hash()
 
 
 # ------------------------------------------------------------------ BUY / SELL

@@ -113,7 +113,9 @@ def status_cmd(config_dir: str | None, out: Callable[[str], None] = print) -> in
     return 0
 
 
-def decision_cmd(config_dir: str | None, args: Any, approve: bool, out: Callable[[str], None] = print) -> int:
+def decision_cmd(cfg: AppConfig, config_dir: str | None, args: Any, approve: bool,
+                 out: Callable[[str], None] = print) -> int:
+    from .risk import STRATEGY, AccountRules, OpenRiskBook
     ocfg = load_orion_config(config_dir)
     st = OrionStore(ocfg.store.path)
     now = pd.Timestamp.now(tz="UTC")
@@ -121,7 +123,11 @@ def decision_cmd(config_dir: str | None, args: Any, approve: bool, out: Callable
         row = st.approve(args.key, now, args.note) if approve else st.decline(args.key, now, args.note)
     except StoreError as exc:
         out(f"Refused: {exc}")
+        if st.get(args.key) and st.get(args.key)["approval"] == "expired":
+            OpenRiskBook(AccountRules.from_app(cfg).open_risk_file).close(STRATEGY, args.key)
         return 1
+    if not approve:
+        OpenRiskBook(AccountRules.from_app(cfg).open_risk_file).close(STRATEGY, args.key)
     out(f"{row['key']}: {row['approval']} (recorded only; nothing is executed by the engine)")
     return 0
 
@@ -149,7 +155,9 @@ def run_cmd(cfg: AppConfig, config_dir: str | None, session: Any, args: Any, now
             return None
         return Quote((now or (lambda: pd.Timestamp.now(tz="UTC")))(), float(t.bid), float(t.ask))
 
-    svc = OrionService(ocfg, session.collector, spec, OrionStore(ocfg.store.path), equity=equity, quote=quote,
+    from .risk import AccountRules
+    svc = OrionService(ocfg, session.collector, spec, OrionStore(ocfg.store.path), rules=AccountRules.from_app(cfg),
+                       equity=equity, quote=quote,
                        news=news_lookup(ocfg.filters.news), now=now, point=session.symbol.point or None)
     if args.once:
         out(json.dumps(svc.cycle(), default=str))

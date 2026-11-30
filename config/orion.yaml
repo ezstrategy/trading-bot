@@ -1,8 +1,9 @@
 # Strategy 1 "Orion-inspired" XAUUSD breakout (owner spec + approval 2026-11-30).
 # An independent trend-filtered previous-day breakout. NOT a copy of any commercial Orion EA.
 # SIGNALS ONLY: nothing in this module can place, modify or close an order. Every signal needs the
-# owner's manual approval. These settings belong to this strategy only; shared settings
-# (engine.yaml risk, breakout.yaml, strategy.yaml) are not read or changed.
+# owner's manual approval. These settings belong to this strategy only. The shared account risk
+# rules in engine.yaml are read for sizing but never changed here; breakout.yaml / strategy.yaml
+# are not used.
 # Changing any rule below means a new `version`.
 
 # off   = nothing runs
@@ -86,11 +87,10 @@ filters:
     windows_utc: ["07:00-20:00"]   # signals only inside these UTC windows
 
 risk:
-  # Owner 2026-11-30 (all four strategies): $500 account, 1:500, 0.5% per trade, 1% combined.
-  account_equity_fallback: 500
-  risk_per_trade_pct: 0.5
-  max_combined_open_pct: 1.0       # across ALL strategies; never exceeded
-  manual_approval_required: true   # cannot be switched off
+  # Risk amounts are the SHARED account rules (owner 2026-11-30) in engine.yaml -> risk:
+  # 0.5% per trade, 1% combined open risk across all strategies (shared ledger data/open_risk.json),
+  # $500 fallback account, UNSIZABLE / BLOCKED_OPEN_RISK kept as paper signals. Not duplicated here.
+  manual_approval_required: true  # cannot be switched off
 
 store:
   path: data/orion/signals.sqlite
