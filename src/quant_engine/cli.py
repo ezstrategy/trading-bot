@@ -24,6 +24,7 @@
     python -m quant_engine study [--start 2020-01-01]      (rule 2: how gold behaves in each regime, development data)
     python -m quant_engine run [--dry-run] [--once]      (live signals to Telegram; never trades)
     python -m quant_engine news                           (refresh the economic calendar, show blocks)
+    python -m quant_engine orion-scan / orion-run [--once] / orion-status / orion-approve KEY   (Strategy 1, signals only)
     python -m quant_engine telegram-test                  (send a test message)
 
   Quant Lab data management (versioned research datasets, never modified):
@@ -261,6 +262,8 @@ def build_parser() -> argparse.ArgumentParser:
     _lab_parsers(sub)
     from .breakout.commands import add_parsers as _breakout_parsers
     _breakout_parsers(sub)
+    from .orion.commands import add_parsers as _orion_parsers
+    _orion_parsers(sub)
     db = sub.add_parser("dashboard", help="open the local web app (glass dashboard)")
     db.add_argument("--port", type=int, default=8501)
     db.add_argument("--classic", action="store_true", help="open the old Streamlit dashboard instead")
@@ -634,6 +637,15 @@ def run(argv: Sequence[str] | None = None, mt5_module: Any | None = None,
     if args.cmd == "breakout-status":
         from .breakout.commands import status_cmd
         return status_cmd(cfg, args.config)
+    if args.cmd == "orion-scan":
+        from .orion.commands import scan_cmd as _orion_scan
+        return _orion_scan(cfg, args.config, args)
+    if args.cmd == "orion-status":
+        from .orion.commands import status_cmd as _orion_status
+        return _orion_status(args.config)
+    if args.cmd in ("orion-approve", "orion-decline"):
+        from .orion.commands import decision_cmd as _orion_decision
+        return _orion_decision(args.config, args, args.cmd == "orion-approve")
     if args.cmd.startswith("data-") or args.cmd == "instrument":
         return _data_cmd(cfg, store, canonical, args)
     if args.cmd == "validate":
@@ -881,6 +893,9 @@ def run(argv: Sequence[str] | None = None, mt5_module: Any | None = None,
             elif args.cmd == "breakout-run":
                 from .breakout.commands import run_cmd
                 return run_cmd(cfg, args.config, s, args, now)
+            elif args.cmd == "orion-run":
+                from .orion.commands import run_cmd as _orion_run
+                return _orion_run(cfg, args.config, s, args, now)
             elif args.cmd == "mt5-instrument":
                 from .instruments import InstrumentSpec, load_instruments, write_profile
                 book = load_instruments(args.config)

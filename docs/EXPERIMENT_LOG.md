@@ -300,3 +300,24 @@ code); negligible.
   $40-90, 0.01 lot risks about $40-90 = 8-18% of $500, so on a $500 account nearly every signal is
   skipped at 0.5% risk.
 - **Run**: `breakout_backtest.bat` once on the PC. Result to be added below as "EXP-021 result".
+
+## EXP-022 (2026-11-30): Strategy 1 "Orion-inspired" breakout, registered (NOT tested)
+- **Source**: owner brief "Build Strategy 1: Orion-Inspired XAUUSD Trading Strategy" (2026-11-30) and
+  the owner's approval of the spec the same day (SMA200 test on the completed D1 close; skip a day's
+  breakout when the day opens beyond the previous day's high/low; all other proposed defaults kept).
+  Independent implementation; not a copy of any commercial EA.
+- **Hypothesis (to be tested later, not now)**: when the previous completed D1 close is above (below)
+  its SMA200, the first completed M15 close above the previous day's high (below its low) is followed
+  by enough continuation that a 2 x M15-ATR stop / 2R target trade has positive expectancy after costs.
+- **Rules (fixed, version 1.0.0, rule hash in every signal)**: docs/ORION_STRATEGY.md. Optional
+  filters (ATR band, minimum distance, false-breakout, news, session) are OFF in the baseline and are to
+  be tested one at a time with their pre-set values.
+- **Status**: code + tests only. No historical run, no optimisation, no performance claim. The owner
+  plans one unified backtest after all four strategies exist; it must follow the rulebook (dev /
+  validation / untouched OOS, walk-forward, costs) and report 2015-2019 coverage gaps rather than
+  invent results. Prior project evidence relevant to the hypothesis: EXP-016 (previous-day levels,
+  volatility and news filters did not improve the London breakout); EXP-014 (H4 regime did not change
+  M5 behaviour).
+- **Known before any run**: on the $500 account at 0.5% risk ($2.50) a 2 x ATR(M15) stop on gold is
+  usually wider than $2.50 even at 0.01 lot, so most signals will be UNSIZABLE (kept as paper signals;
+  paper and executable-account results are reported separately).
