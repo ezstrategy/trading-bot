@@ -1,10 +1,12 @@
-// Breakout page: long-only D1 breakout strategies (A: previous month high, B: 20-day channel).
+// Breakout page: long-only D1 breakout strategies (Strategy 3: previous-month high, and the 20-day channel).
 // Signals only: the buttons here change the local signal record, nothing is ever sent to MT5.
 import { get, post } from "../api.js";
 import { busy, card, COLORS, empty, esc, fmtTime, kpi, lineChart, markdown, segmented, skeleton, table, toast } from "../ui.js";
 
 const TONE = { "Waiting": "neutral", "BUY signal": "good", "Awaiting manual approval": "gold", "Active": "good",
-  "TP hit": "good", "SL hit": "bad", "Expired": "neutral", "Cancelled": "bad" };
+  "TP hit": "good", "SL hit": "bad", "Expired": "neutral", "Signal expired": "neutral", "Unsizable (paper only)": "gold",
+  "Cancelled": "bad" };
+const SNAME = { pmh_breakout: "Strategy 3 · Previous-month high", channel_20d: "20-day channel" };
 const badge = (s) => `<span class="badge ${TONE[s] === "neutral" ? "" : TONE[s] || ""}">${esc(s)}</span>`;
 const num = (v, d = 2) => (v == null || Number.isNaN(v) ? "-" : Number(v).toFixed(d));
 const signed = (v, d = 2) => (v == null ? "-" : `<span class="${v > 0 ? "pos" : v < 0 ? "neg" : ""}">${v > 0 ? "+" : ""}${Number(v).toFixed(d)}</span>`);
@@ -34,8 +36,8 @@ function stateCard(s) {
 function perfKpis(p, bt) {
   const k = (label, s) => kpi(label, s && s.trades ? `${s.trades} tr · ${s.net_r > 0 ? "+" : ""}${s.net_r}R` : "no trades", s && s.net_r > 0 ? "good" : s && s.net_r < 0 ? "bad" : "neutral");
   const btTxt = bt ? Object.entries(bt.per_strategy).map(([sid, v]) => k(`Backtest 2023+ · ${sid}`, v.main_window)).join("") : kpi("Backtest", "not run yet", "neutral");
-  return `<div class="grid kpis">${btTxt}${k("Paper (theoretical)", p.paper)}${k("Manually executed", p.manual)}${kpi("Open signals", p.open, "gold")}</div>
-    <div class="small muted" style="margin-top:6px">Backtest, paper and manually executed results are kept apart and never mixed.</div>`;
+  return `<div class="grid kpis">${btTxt}${k("Paper (every signal)", p.paper)}${k("Executable on the account", p.executable)}${k("Manually executed", p.manual)}${kpi("Open signals", p.open, "gold")}${kpi("Unsizable (paper only)", p.unsizable ?? 0, "neutral")}</div>
+    <div class="small muted" style="margin-top:6px">Backtest, paper, executable and manually executed results are kept apart and never mixed. A signal whose 0.01 lot would exceed the permitted risk is UNSIZABLE: tracked as paper, never approvable.</div>`;
 }
 
 function signalsTable(rows, off) {
@@ -57,7 +59,7 @@ function signalsTable(rows, off) {
 function detail(d, off) {
   const s = d.signal;
   const checks = (s.checks || []).map((c) => `<div class="small">${c.ok === true ? "✅" : c.ok === false ? "❌" : "⏳"} <b>${esc(c.check)}</b>: ${esc(c.detail)}</div>`).join("");
-  const can = { approve: s.approval === "pending" && s.status !== "Cancelled", reject: !s.executed && s.approval !== "rejected",
+  const can = { approve: s.approval === "pending" && !s.unsizable && !["Cancelled", "Signal expired"].includes(s.status), reject: !s.executed && s.approval !== "rejected",
     exec: s.approval === "approved" && !s.executed, exit: s.executed && s.exec_exit == null };
   return `<div class="glass card" id="detail">
     <div class="card-head"><div class="card-title">${esc(s.strategy_name)} · ${esc(s.day)}</div>${badge(s.status)}</div>
@@ -120,7 +122,7 @@ async function backtestBox(box) {
         <div class="small muted" style="margin:12px 0 6px">Sized accounts (both strategies, shared risk engine)</div>${table(Object.entries(r.results.sized).map(([k, v]) => ({ run: k, ...v, skipped_reasons: JSON.stringify(v.skipped_reasons) })))}
         <details><summary class="small muted">Monthly</summary>${table(p.monthly)}</details>`;
     };
-    segmented(box.querySelector("#bsel"), Object.fromEntries(ids.map((i) => [i, i === "prev_month_high" ? "A · Previous month high" : "B · 20-day channel"])), sid, (v) => { sid = v; draw(); });
+    segmented(box.querySelector("#bsel"), Object.fromEntries(ids.map((i) => [i, SNAME[i] || i])), sid, (v) => { sid = v; draw(); });
     segmented(box.querySelector("#bwin"), { main_window: "2023+ (main)", full_history: "Full history", train: "Train", test: "Test" }, win, (v) => { win = v; draw(); });
     draw();
     box.querySelector("#rsel").onchange = async (e) => { const x = await get(`/api/breakout/backtest?folder=${encodeURIComponent(e.target.value)}`); d.report = x.report; backtestBox(box); };
@@ -143,6 +145,9 @@ export default {
       ${st ? `<div class="small muted">State as of ${esc(fmtTime(st.time, true))} (${esc(st.mode)})</div>` : ""}
       ${card({ title: "Performance (kept separate)", iconName: "layers", body: perfKpis(d.performance, d.backtest) })}
       ${card({ title: "Signals", iconName: "signals", body: d.signals.length ? signalsTable(d.signals, off) : '<div class="muted">No breakout signals stored yet. Paper mode stores every breakout from <code>breakout-run</code>.</div>' })}
+      ${d.pmh_levels && d.pmh_levels.length ? card({ title: "Strategy 3 · monthly levels (frozen) and recent decisions", iconName: "layers",
+        body: `${table(d.pmh_levels.map((x) => ({ month: x.month, level: x.valid ? num(x.value) : "-", "from month": x.source_month, "high day": x.high_day || "-", "complete days": x.complete_days, note: x.reason || "" })))}
+          <details><summary class="small muted">Decision log (one row per D1 close)</summary>${table((d.pmh_decisions || []).map((x) => ({ day: x.day, action: x.action, label: x.label || "", reason: x.reason || "" })))}</details>` }) : ""}
       <div id="dbox"></div>
       <div id="btbox">${skeleton(1)}</div>`;
     el.addEventListener("click", async (e) => {

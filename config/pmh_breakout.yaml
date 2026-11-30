@@ -1,0 +1,67 @@
+# Strategy 3: XAUUSD Previous-Month High Breakout (pmh_breakout). LONG ONLY, SIGNALS ONLY.
+# Owner approved all defaults on 2026-11-30. It replaces the earlier prev_month_high strategy (Strategy A).
+# Account-level risk (0.5% per trade, 1% combined, $500, 1:500, UNSIZABLE handling) is in breakout.yaml.
+# Changing any rule below means a new `version` (rulebook rule 18). No optimisation before all four
+# strategies are integrated (owner 2026-11-30).
+
+enabled: true
+version: "1.0.0"
+
+# --- Level and breakout ---------------------------------------------------------------------------
+# Level = highest high of the previous completed calendar month (trading days of D1 candles built from
+# M5, New York 17:00 day). Frozen for the month. Months with fewer than daily.min_days_in_month complete
+# D1 candles, or the partial first month of the data, give no level (no signal that month).
+# Breakout = a completed D1 close strictly above level + min_break_distance.
+min_break_distance: 0.0          # USD added to the level (0 = close strictly above the level)
+
+# --- One signal per monthly level / re-entry ------------------------------------------------------
+# The first D1 close above the level uses the month's level (signal, blocked or ignored). Never another
+# signal while price stays above it.
+#   none              = baseline (approved): no re-entry after a failed breakout
+#   after_failure     = option: after a STOP-LOSS, a D1 close at/below level - reclaim_buffer_atr x ATR
+#                       re-arms once; the next close above the level is "reentry1"
+#   after_close_below = option: same, after any exit (stop, target or expiry)
+reclaim_mode: none
+reclaim_buffer_atr: 0.25         # ATR multiples below the level that count as "back below"
+max_reentries: 1                 # per month, only used when reclaim_mode is not none
+
+# --- Stop, target, exits --------------------------------------------------------------------------
+atr_period: 14                   # D1 ATR (Wilder), including the breakout candle
+stop_atr_mult: 1.5               # stop = entry - 1.5 x ATR; never tightened to fit the account
+target_r: 2.0                    # target = entry + 2 x initial risk (null = no fixed target)
+max_sessions: 5                  # entry session = session 1; close at the end of session 5
+be_enabled: false                # break-even move: built, DISABLED initially (owner 2026-11-30)
+be_trigger_r: 1.0                #   after price reaches entry + 1R ...
+be_offset_r: 0.1                 #   ... stop to entry + 0.1R (from the next M5 candle)
+trail_enabled: false             # D1 ATR trailing stop: built, DISABLED initially (owner 2026-11-30)
+trail_start_r: 1.0               #   from a D1 close at least 1R in profit ...
+trail_atr_mult: 2.0              #   ... stop = max(stop, D1 close - 2 x ATR); stops only move up
+
+# --- Entry execution ------------------------------------------------------------------------------
+max_spread: 0.50                 # USD; owner 2026-11-30
+entry_wait_minutes: 15           # spread too wide at the next M5 open: wait up to 15 min, then the signal EXPIRES
+max_signal_age_hours: 2          # live: a signal is only issued within 2 h of its D1 close
+
+# --- Optional filters (all OFF in the baseline; documented for the later integrated research) -----
+# A filtered breakout candle is recorded in the decision log and does NOT use up the month's level.
+filters:
+  sma200_enabled: false          # D1 close above its SMA
+  sma_period: 200
+  break_distance_enabled: false  # (close - level) / ATR within [min, max]
+  break_distance_min_atr: 0.1
+  break_distance_max_atr: 1.0
+  atr_regime_enabled: false      # ATR / mean ATR(long_period) within [min, max]
+  atr_regime_long_period: 100
+  atr_regime_min: 0.7
+  atr_regime_max: 1.8
+  tick_volume_enabled: false     # breakout-day tick volume >= mult x average of the previous days
+  tick_volume_days: 20
+  tick_volume_mult: 1.2
+  spread_regime_enabled: false   # breakout-day median spread <= mult x median of the previous days
+  spread_regime_days: 20
+  spread_regime_mult: 2.0
+  # off | close_buffer (close > level + close_buffer_atr x ATR) | close_location (close in the top part
+  # of the D1 range) | two_closes (two consecutive D1 closes above the level; signal at the second)
+  false_breakout_mode: "off"
+  close_buffer_atr: 0.2
+  close_location_min: 0.6

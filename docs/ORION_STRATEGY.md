@@ -199,7 +199,7 @@ tests/test_orion_trade.py            management, expiry, sizing, store, service,
 ```
 Shared code reused without changes: `live/risk.py` (account rules + open-risk book), `breakout/daily.py` (D1 builder), `instruments.py` (broker spec),
 `data/` (collector, storage, quality), `logging_setup.py`. Changed outside the package: `cli.py`
-(sub-commands registered) and `docs/EXPERIMENT_LOG.md` (EXP-022 registration).
+(sub-commands registered) and `docs/EXPERIMENT_LOG.md` (EXP-023 registration).
 
 ## 10. Commands (on the PC)
 

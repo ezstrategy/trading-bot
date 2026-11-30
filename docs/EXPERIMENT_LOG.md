@@ -304,7 +304,7 @@ code); negligible.
 - 0.01 lot fits 0.5% only when the stop (plus costs) is under $2.50 per oz on $500; at the natural stop's
   median ($14.40 since 2023) the account would need about $2,900, and about $13,000 for 95% of signals.
 
-## EXP-021 (2026-11-27): long-only D1 breakouts, reproduction plan (written before any real-data run)
+## EXP-022 (2026-11-27, renumbered 2026-11-30 from EXP-021, which the H1 regime study also used): long-only D1 breakouts, reproduction plan (written before any real-data run)
 - **Source**: owner spec "LONG-ONLY BREAKOUT STRATEGY" (2026-11-27). The owner calls earlier
   previous-month / 20-day breakout results "preliminary research findings" from outside this log;
   they are not in this repository and are not relied on. This experiment reproduces them
@@ -328,9 +328,20 @@ code); negligible.
   $10,000 accounts; skipped signals reported. Expected before the run: with D1 ATR stops of roughly
   $40-90, 0.01 lot risks about $40-90 = 8-18% of $500, so on a $500 account nearly every signal is
   skipped at 0.5% risk.
-- **Run**: `breakout_backtest.bat` once on the PC. Result to be added below as "EXP-021 result".
+- **Run**: `breakout_backtest.bat` once on the PC. Result to be added below as "EXP-022 result".
 
-## EXP-022 (2026-11-30): Strategy 1 "Orion-inspired" breakout, registered (NOT tested)
+## 2026-11-30: EXP-022 amended before any run (Strategy 3 replaces Strategy A)
+- Owner approved Strategy 3 (previous-month high breakout, `pmh_breakout` 1.0.0, `config/pmh_breakout.yaml`)
+  and asked that it replace Strategy A in the breakout module; the 20-day channel stays as written above.
+- Rules that differ from Strategy A: max spread $0.50 with a 15-minute wait, then the signal expires
+  (A: $1.00, no wait); a signal is issued live only within 2 h of the D1 close; break-even, trailing,
+  re-entry and all filters are built but OFF. Level, entry, 1.5 x ATR stop, 2R target, 5 sessions unchanged.
+- Account: $500 at 1:500, 0.5% per trade, 1% combined across all strategies (docs/RISK_RULES.md);
+  UNSIZABLE and BLOCKED_OPEN_RISK signals are paper only. Paper and executable results reported apart.
+- Not run. No optimisation until all four strategies are integrated (owner). Missing history (for
+  example 2015-2019 on the PC) is to be reported in the data section of the report, not filled in.
+
+## EXP-023 (2026-11-30): Strategy 1 "Orion-inspired" breakout, registered (NOT tested)
 - **Source**: owner brief "Build Strategy 1: Orion-Inspired XAUUSD Trading Strategy" (2026-11-30) and
   the owner's approval of the spec the same day (SMA200 test on the completed D1 close; skip a day's
   breakout when the day opens beyond the previous day's high/low; all other proposed defaults kept).

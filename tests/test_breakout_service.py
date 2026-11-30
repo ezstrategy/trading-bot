@@ -41,8 +41,8 @@ def m5():
     return m5_from_daily(days, ohlc)
 
 
-def _row(key="prev_month_high:1.0.0:2024-02-06", **kw):
-    base = {"key": key, "source": "paper", "strategy_id": "prev_month_high", "strategy_name": "A", "version": "1.0.0",
+def _row(key="pmh_breakout:1.0.0:2024-02:initial", **kw):
+    base = {"key": key, "source": "paper", "strategy_id": "pmh_breakout", "strategy_name": "A", "version": "1.0.0",
             "side": "BUY", "day": "2024-02-06", "signal_time": "2024-02-06T22:00:00+00:00", "breakout_level": 2010.0,
             "d1_close": 2020.0, "atr": 12.0, "entry_est": 2020.1, "stop_est": 2002.1, "target_est": 2056.1,
             "generated": 1, "risk_reason": "ok", "suggested_lots": 0.01, "risk_pct": 0.36}
@@ -53,7 +53,7 @@ def _row(key="prev_month_high:1.0.0:2024-02-06", **kw):
 def test_store_is_permanent_and_prevents_duplicates(tmp_path):
     st = SignalStore(tmp_path / "s.sqlite")
     assert st.insert(_row()) and not st.insert(_row())
-    assert st.get("prev_month_high:1.0.0:2024-02-06")["status"] == BUY
+    assert st.get("pmh_breakout:1.0.0:2024-02:initial")["status"] == BUY
     with sqlite3.connect(tmp_path / "s.sqlite") as c:
         with pytest.raises(sqlite3.DatabaseError):
             c.execute("DELETE FROM signals")
@@ -63,7 +63,7 @@ def test_store_is_permanent_and_prevents_duplicates(tmp_path):
 
 def test_store_manual_workflow_keeps_paper_and_actual_apart(tmp_path):
     st = SignalStore(tmp_path / "s.sqlite")
-    k = "prev_month_high:1.0.0:2024-02-06"
+    k = "pmh_breakout:1.0.0:2024-02:initial"
     st.insert(_row())
     with pytest.raises(StoreError):
         st.mark_executed(k, 2020.5, 0.01)                      # approve first
@@ -85,8 +85,8 @@ def test_store_manual_workflow_keeps_paper_and_actual_apart(tmp_path):
 def test_store_reject_and_risk_skip_are_cancelled(tmp_path):
     st = SignalStore(tmp_path / "s.sqlite")
     st.insert(_row())
-    assert st.reject("prev_month_high:1.0.0:2024-02-06", "no")["status"] == CANCELLED
-    st.insert(_row("channel_20d:1.0.0:2024-02-06", strategy_id="channel_20d", risk_reason="correlated with prev_month_high"))
+    assert st.reject("pmh_breakout:1.0.0:2024-02:initial", "no")["status"] == CANCELLED
+    st.insert(_row("channel_20d:1.0.0:2024-02-06", strategy_id="channel_20d", risk_reason="correlated with pmh_breakout"))
     assert st.get("channel_20d:1.0.0:2024-02-06")["status"] == CANCELLED
     with pytest.raises(StoreError):
         st.approve("channel_20d:1.0.0:2024-02-06")
@@ -111,8 +111,8 @@ def test_service_stores_signal_once_and_tracks_paper(tmp_path, m5):
     clock = [pd.Timestamp("2024-02-06 22:30", tz=UTC)]              # breakout D1 closed 22:00 UTC
     svc, st = _service(tmp_path, m5, clock)
     out = svc.cycle()
-    assert out["data_ok"] and "prev_month_high:1.0.0:2024-02-06" in out["new"]
-    r = st.get("prev_month_high:1.0.0:2024-02-06")
+    assert out["data_ok"] and "pmh_breakout:1.0.0:2024-02:initial" in out["new"]
+    r = st.get("pmh_breakout:1.0.0:2024-02:initial")
     assert r["status"] == BUY and r["entry"] is None and r["entry_est"] == pytest.approx(2020.0 + 0.08 + 0.02)
     assert r["suggested_lots"] > 0 and r["risk_pct"] <= 0.5 and r["spread_at_signal"] == 0.12
     assert "January 2024" in r["explanation"] and r["snapshot"]["d1"][-1]["close"] == 2020.0
@@ -121,11 +121,11 @@ def test_service_stores_signal_once_and_tracks_paper(tmp_path, m5):
     clock[0] = pd.Timestamp("2024-02-07 10:00", tz=UTC)
     out2 = svc.cycle()
     assert out2["new"] == [] and out2["updated"] >= 1
-    r = st.get("prev_month_high:1.0.0:2024-02-06")
+    r = st.get("pmh_breakout:1.0.0:2024-02:initial")
     assert r["status"] == AWAITING and r["entry_time"].startswith("2024-02-06T23:00")
     clock[0] = pd.Timestamp("2024-02-20 10:00", tz=UTC)
     svc.cycle()
-    r = st.get("prev_month_high:1.0.0:2024-02-06")
+    r = st.get("pmh_breakout:1.0.0:2024-02:initial")
     assert r["paper_status"] in ("tp_hit", "sl_hit", "expired") and r["paper_r"] is not None
     assert len(st.all()) == 2
     assert (tmp_path / "b" / "state.json").exists()
@@ -161,7 +161,7 @@ def test_cli_backtest_on_stored_bars(cfg, config_dir, tmp_path, m5, capsys):
     rc = cli.run(["--config", str(config_dir), "breakout-backtest", "--quick", "--out", str(out)])
     assert rc == 0 and (out / "report.md").exists()
     text = capsys.readouterr().out
-    assert "prev_month_high" in text and "Swap: NOT INCLUDED" in text
+    assert "pmh_breakout" in text and "Swap: NOT INCLUDED" in text
 
 
 def test_web_api_breakout_page(cfg, config_dir, tmp_path, monkeypatch, m5):
@@ -172,12 +172,12 @@ def test_web_api_breakout_page(cfg, config_dir, tmp_path, monkeypatch, m5):
     assert c.get("/api/breakout/backtest").json()["report"] is None
     ParquetStore(cfg.data.storage.root).write_bars("XAUUSD", Timeframe.M5, m5)
     d = c.get("/api/breakout").json()
-    assert [s["strategy_id"] for s in d["state"]["strategies"]] == ["prev_month_high", "channel_20d"]
+    assert [s["strategy_id"] for s in d["state"]["strategies"]] == ["pmh_breakout", "channel_20d"]
     rep = c.post("/api/breakout/backtest").json()
-    assert rep["report"]["results"]["per_strategy"]["prev_month_high"]["full_history"]["trades"] == 1
+    assert rep["report"]["results"]["per_strategy"]["pmh_breakout"]["full_history"]["trades"] == 1
     st = SignalStore(tmp_path / "data" / "breakout" / "signals.sqlite")
     st.insert(_row())
-    k = "prev_month_high:1.0.0:2024-02-06"
+    k = "pmh_breakout:1.0.0:2024-02:initial"
     assert c.post(f"/api/breakout/signals/{k}/execute", json={"entry": 2020, "lots": 0.01}).status_code == 409
     assert c.post(f"/api/breakout/signals/{k}/approve", json={"note": "ok"}).json()["approval"] == "approved"
     assert c.post(f"/api/breakout/signals/{k}/execute", json={"entry": 2020, "lots": 0.01}).json()["executed"] == 1

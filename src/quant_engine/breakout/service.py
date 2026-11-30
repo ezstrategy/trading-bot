@@ -7,8 +7,13 @@ Each :meth:`BreakoutService.cycle`:
 2. rebuilds the D1 candles that are final now and replays both strategies with the same code as
    the backtest (:func:`.scan.scan`), so live and historical signals follow identical rules;
 3. stores each breakout of the last ``max_signal_age_hours`` that is not stored yet: signals get
-   a suggested size from the shared :class:`~.risk.RiskEngine` (broker specification from MT5,
-   equity from the account), blocked breakouts are stored with their reason;
+   a suggested size from the breakout :class:`~.risk.RiskEngine` (breakout rules: correlation between
+   the two breakout strategies, one position per strategy, margin at the leverage) and then from the
+   account-wide rules every strategy shares (``live/risk.py`` :func:`size_signal` + the
+   :class:`OpenRiskBook` ledger: 0.5% per trade, 1% combined open risk across ALL strategies, minimum lot
+   over the risk = UNSIZABLE paper signal, no room left = BLOCKED_OPEN_RISK paper signal). Executable
+   signals are added to the shared ledger and removed when they end; blocked breakouts are stored with
+   their reason;
 4. updates every unfinished stored signal from the replay (entry known, paper TP/SL/expiry);
 5. writes the per-strategy state for the dashboard; in ``live`` mode only, new signals are also
    sent to Telegram (``live`` is refused by the config until the owner's review).
@@ -32,12 +37,17 @@ from ..timeframes import Timeframe
 from .backtest import costs_for, scan_slip
 from .config import BreakoutConfig
 from .daily import NY, session_number
-from .risk import Exposure, RiskCandidate, RiskEngine
+from ..live.risk import BLOCKED as SHARED_BLOCKED
+from ..live.risk import UNSIZABLE as SHARED_UNSIZABLE
+from ..live.risk import OpenRiskBook, size_signal
+from .risk import Exposure, RiskCandidate, RiskDecision, RiskEngine
 from .rules import strategies
+from .pmh import SIGNAL_EXPIRED
 from .scan import BLOCKED, GENERATED, BreakoutEvent, prepare, scan
-from .store import ACTIVE, AWAITING, BUY, SignalStore
+from .store import SignalStore
 
 log = get_logger(__name__)
+BOOK_STRATEGY = "breakout"     # name of this engine's positions in the shared open-risk ledger
 LOOKBACK_DAYS = 120   # > 1 month + 20 sessions + ATR warm-up + a 5-session trade
 
 
@@ -60,7 +70,8 @@ class BreakoutService:
     def __init__(self, cfg: BreakoutConfig, collector: Any, spec: InstrumentSpec, store: SignalStore, *,
                  equity: Callable[[], float | None] | None = None, spread_now: Callable[[], float | None] | None = None,
                  notifier: Any | None = None, now: Callable[[], pd.Timestamp] | None = None,
-                 point: float | None = None, lookback_days: int = LOOKBACK_DAYS) -> None:
+                 point: float | None = None, lookback_days: int = LOOKBACK_DAYS,
+                 risk_book: OpenRiskBook | None = None, max_open_risk_pct: float | None = None) -> None:
         if cfg.mode == "off":
             raise ValueError("breakout mode is off in breakout.yaml")
         self.cfg, self.collector, self.spec, self.store = cfg, collector, spec, store
@@ -71,6 +82,9 @@ class BreakoutService:
         self.point = point or spec.point
         self.lookback = lookback_days
         self.risk = RiskEngine(cfg.risk, spec)
+        # account-wide ledger shared with the other strategies' engines (None = breakout positions only)
+        self.book = risk_book
+        self.max_open_risk_pct = max_open_risk_pct or cfg.risk.max_combined_open_pct
 
     def cycle(self) -> dict:
         """One pass (see module docstring). Returns what happened."""
@@ -94,14 +108,21 @@ class BreakoutService:
         by_key: dict[str, BreakoutEvent] = {e.key: e for r in scans.values() for e in r.events}
         # 1. new breakouts
         recent = [e for e in by_key.values() if e.kind in (GENERATED, BLOCKED)
-                  and now - e.signal_time <= pd.Timedelta(hours=self.cfg.validation.max_signal_age_hours)
+                  and now - e.signal_time <= pd.Timedelta(hours=self._max_age(e.strategy_id))
                   and not self.store.has(e.key)]
+        for r in scans.values():          # Strategy 3: frozen monthly levels and the decision log
+            if r.level_records:
+                for mm in self.store.record_levels(r.level_records):
+                    log.warning("breakout_level_mismatch", extra=mm)
+            if r.decisions:
+                self.store.record_decisions(r.decisions[-40:])
         recent.sort(key=lambda e: e.signal_time)
         spread_now = self.spread_now()
         for t0 in sorted({e.signal_time for e in recent}):
             batch = [e for e in recent if e.signal_time == t0]
             self._store_batch(batch, now, spread_now, swap_src, out)
         # 2. follow the unfinished ones
+        self._sync_book()
         for r in self.store.open_signals():
             e = by_key.get(r["key"])
             if e is None or e.trade is None:
@@ -110,6 +131,7 @@ class BreakoutService:
             new = self.store.update_paper(r["key"], e.trade.to_dict())
             if new and new["status"] != before:
                 out["updated"] += 1
+        self._sync_book()
         state = {"time": now.isoformat(), "mode": self.cfg.mode, "data_last_close": last_close.isoformat(),
                  "swap": swap_src, "strategies": [r.current() for r in scans.values()]}
         p = state_path(self.cfg)
@@ -120,20 +142,23 @@ class BreakoutService:
     def _store_batch(self, batch: list[BreakoutEvent], now: pd.Timestamp, spread_now: float | None,
                      swap_src: str, out: dict) -> None:
         gen = [e for e in batch if e.kind == GENERATED]
+        gen = [e for e in gen if not (e.trade is not None and e.trade.status == SIGNAL_EXPIRED)]
         exposures = [Exposure(r["strategy_id"], session_number(pd.Timestamp(r["day"])),
-                              float(r["risk_pct"] or 0), r["key"])
-                     for r in self.store.open_signals() if r["generated"] and r["risk_reason"] == "ok"]
+                              float(r["risk_pct"] or 0), r["key"], float(r["margin"] or 0))
+                     for r in self.store.open_exposure_rows()]
         equity = self.equity() or self.cfg.risk.account_equity_fallback
         cands = []
         for e in gen:
             entry, stop = self._levels(e)
             cands.append(RiskCandidate(e.strategy_id, session_number(e.day), entry, stop, scan_slip(e) if e.trade and e.trade.entry_time
                                        else self.cfg.costs.slippage_points * self.spec.tick_size, e.key))
-        decisions = dict(zip([e.key for e in gen], self.risk.batch(cands, exposures, equity)))
+        decs = self.risk.batch(cands, exposures, equity)
+        decs = [self._shared(c, d, equity) for c, d in zip(cands, decs)]
+        decisions = dict(zip([e.key for e in gen], decs))
         for e in batch:
             entry, stop = self._levels(e)
             p = next(s for s in strategies(self.cfg) if s.id == e.strategy_id).params
-            target = entry + p.target_r * (entry - stop) if stop == stop else None
+            target = entry + p.target_r * (entry - stop) if (stop == stop and p.target_r is not None) else None
             d = decisions.get(e.key)
             t = e.trade
             row = {"key": e.key, "source": self.cfg.mode, "strategy_id": e.strategy_id, "strategy_name": e.strategy_name,
@@ -145,15 +170,21 @@ class BreakoutService:
                    "est_costs": {"spread_floor": self.cfg.costs.spread_floor,
                                  "slippage_per_fill": self.cfg.costs.slippage_points * self.spec.tick_size,
                                  "commission_per_lot": self.spec.commission_per_lot, "swap": swap_src},
-                   "generated": int(e.kind == GENERATED), "block_reason": "; ".join(e.failed_checks) or None,
+                   "label": e.label, "generated": int(e.kind == GENERATED), "block_reason": "; ".join(e.failed_checks) or None,
                    "explanation": e.explanation or "; ".join(e.failed_checks), "checks": e.checks,
                    "snapshot": e.snapshot}
             if d is not None:
                 row.update({"suggested_lots": d.lots, "risk_pct": round(d.risk_pct, 3), "risk_money": round(d.risk_money, 2),
-                            "risk_reason": d.reason})
-            if t is not None and t.entry_time is not None and e.kind == GENERATED:
+                            "risk_reason": d.reason, "unsizable": int(d.paper_only), "sizing": d.sizing,
+                            "margin": round(d.margin, 2)})
+            elif t is not None and t.status == SIGNAL_EXPIRED:
+                row["risk_reason"] = "signal expired before entry (spread)"
+            if t is not None and t.status == SIGNAL_EXPIRED:
+                row.update({"paper_status": t.status, "spread_entry": t.spread})
+            elif t is not None and t.entry_time is not None and e.kind == GENERATED:
                 row.update({"entry_time": t.entry_time.isoformat(), "entry": t.entry, "stop": t.stop,
-                            "target": t.target, "spread_entry": t.spread, "paper_status": t.status})
+                            "target": t.target if t.target == t.target else None, "spread_entry": t.spread,
+                            "paper_status": t.status})
                 if t.is_final:
                     row.update({"paper_exit_time": t.exit_time.isoformat(), "paper_exit": t.exit, "paper_r": t.r})
             if self.store.insert(row):
@@ -163,10 +194,49 @@ class BreakoutService:
                 if self.notifier is not None and e.kind == GENERATED and row.get("risk_reason") == "ok":
                     self.notifier.send(signal_text(self.store.get(e.key)))
 
+    def _shared(self, c: RiskCandidate, d: RiskDecision, equity: float) -> RiskDecision:
+        """Apply the account-wide rules (``live/risk.py``) to a signal the breakout engine sized.
+
+        The size is the smaller of the two; the shared ledger's open risk counts every strategy, so the
+        1% combined limit holds across engines. An executable signal is added to the ledger at once."""
+        if self.book is None or not d.approved:
+            return d
+        s = self.spec
+        sd = size_signal(equity, c.entry, c.stop, per_trade_pct=min(d.budget_pct, self.cfg.risk.per_trade_pct),
+                         max_open_risk_pct=self.max_open_risk_pct, open_risk_money=self.book.total(),
+                         contract_size=s.money_per_price_unit(1.0), volume_min=s.min_lot, volume_step=s.lot_step,
+                         volume_max=s.max_lot, cost_per_unit=c.extra_cost_per_unit,
+                         commission_per_lot=s.commission_per_lot)
+        if not sd.executable:
+            return RiskDecision(False, budget_pct=d.budget_pct, reason=sd.note, correlated_with=d.correlated_with,
+                                unsizable=sd.status == SHARED_UNSIZABLE, blocked_open_risk=sd.status == SHARED_BLOCKED)
+        if sd.lots < d.lots:
+            per_lot = self.risk.loss_per_lot(c.entry, c.stop, c.extra_cost_per_unit)
+            d = RiskDecision(True, sd.lots, 100 * sd.lots * per_lot / equity, sd.lots * per_lot, d.budget_pct,
+                             "ok", d.correlated_with, margin=sd.lots * self.risk.margin_per_lot(c.entry))
+        self.book.add(BOOK_STRATEGY, c.signal_key, d.risk_money)
+        return d
+
+    def _sync_book(self) -> None:
+        """Remove breakout positions from the shared ledger once they no longer hold risk (paper or manual
+        trade finished, rejected, cancelled)."""
+        if self.book is None:
+            return
+        live = {r["key"] for r in self.store.open_exposure_rows()}
+        for pos in [p for p in self.book.positions.values() if p.strategy == BOOK_STRATEGY]:
+            if pos.key not in live:
+                self.book.close(BOOK_STRATEGY, pos.key)
+
+    def _max_age(self, strategy_id: str) -> float:
+        """Hours after its D1 close during which a signal may still be issued (Strategy 3: 2 h)."""
+        if strategy_id == "pmh_breakout":
+            return self.cfg.pmh.max_signal_age_hours
+        return self.cfg.validation.max_signal_age_hours
+
     def _levels(self, e: BreakoutEvent) -> tuple[float, float]:
         """Entry and stop: actual when the entry candle is known, else estimated from the D1 close."""
         t = e.trade
-        if t is not None and t.entry_time is not None and t.stop == t.stop:
+        if t is not None and t.entry_time is not None and t.stop == t.stop and t.status != SIGNAL_EXPIRED:
             return t.entry, t.stop
         p = next(s for s in strategies(self.cfg) if s.id == e.strategy_id).params
         entry = e.d1_close + self.cfg.costs.spread_floor + self.cfg.costs.slippage_points * self.spec.tick_size
@@ -195,5 +265,6 @@ def signal_text(r: dict) -> str:
     tgt = r.get("target") or r.get("target_est")
     return (f"🟢 BUY XAUUSD — {r['strategy_name']} ({r['version']})\n"
             f"Breakout D1 {r['day']} closed {r['d1_close']:.2f} > level {r['breakout_level']:.2f}\n"
-            f"Entry: next M5 open (~{entry:.2f})\nStop: {stop:.2f}  (1.5 x ATR {r['atr']:.2f})\nTarget: {tgt:.2f} (2R)\n"
+            f"Entry: next M5 open (~{entry:.2f})\nStop: {stop:.2f}  (ATR {r['atr']:.2f})\n"
+            + (f"Target: {tgt:.2f} ({r.get('rr'):g}R)\n" if tgt else "Target: none (time exit)\n") +
             f"Lots: {r.get('suggested_lots')} = {r.get('risk_pct')}% risk\nSignal {ist:%d %b %H:%M} IST · manual execution only")

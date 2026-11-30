@@ -1,5 +1,11 @@
 # Long-only XAUUSD breakout module: architecture proposal
 
+> **Update 2026-11-30 (owner approval):** Strategy A (`prev_month_high`) is **replaced by Strategy 3,
+> `pmh_breakout`** (`breakout/pmh.py`, settings `config/pmh_breakout.yaml`). The 20-day channel stays a
+> separate strategy, unchanged. Account rules are the shared ones of `docs/RISK_RULES.md`: $500 at 1:500,
+> 0.5% per trade, at most 1% combined open risk across all strategies, UNSIZABLE / BLOCKED_OPEN_RISK
+> signals kept as paper signals. Section 12 lists every approved decision and where it is tested.
+
 Owner spec "XAUUSD QUANT ENGINE — LONG-ONLY BREAKOUT STRATEGY" (2026-11-27). Status: built in
 paper mode, **live signals disabled** until the owner reviews (1) this proposal, (2) the rule
 implementation, (3) the backtest reproduction on real MT5 data, (4) the unit-test results and
@@ -167,6 +173,35 @@ columns, and the dashboard shows backtest, paper and manual performance separate
 to Telegram). The config validator refuses `live` unless `live_review_approved_by` is filled in,
 which only the owner should do after the review. Run on the PC: `breakout_paper.bat`
 (`python -m quant_engine breakout-run`) and `breakout_backtest.bat`.
+
+## 12. Strategy 3: previous-month high breakout (owner decisions 2026-11-30)
+
+| Decision | Setting (`pmh_breakout.yaml` / `breakout.yaml`) | Test (`tests/test_pmh_breakout.py`) |
+|---|---|---|
+| Replaces Strategy A in this module; 20-day channel kept separate and unchanged | strategy ids `pmh_breakout`, `channel_20d`; a `prev_month_high` key is refused | `test_strategy3_replaces_prev_month_high_and_channel_stays_separate` |
+| Level = previous completed month's high, frozen for the month, recorded once | `levels` table (UPDATE/DELETE refused), `levels_pmh_breakout.csv` | `test_level_resets_each_month_and_across_the_year_change`, `test_monthly_levels_are_frozen_and_decisions_logged_once` |
+| One signal per monthly level | key `pmh_breakout:<version>:<YYYY-MM>:<label>` | `test_one_signal_per_monthly_level_baseline_no_reentry`, `test_price_staying_above_the_level_never_repeats`, `test_ignored_while_position_open_still_uses_the_level` |
+| No re-entry after a failed breakout (baseline); options built, off | `reclaim_mode: none` (`after_failure`, `after_close_below`, `reclaim_buffer_atr`, `max_reentries`) | `test_reclaim_after_failure_option_reenters_once`, `test_reclaim_after_close_below_respects_max_reentries` |
+| Break-even and trailing built, disabled | `be_enabled: false`, `trail_enabled: false`; stops only move up | `test_break_even_and_trailing_disabled_by_default`, `test_break_even_when_enabled_moves_stop_up_only`, `test_trailing_stop_follows_d1_closes_upwards_only` |
+| Max spread $0.50; wait up to 15 min, then the signal expires | `max_spread: 0.50`, `entry_wait_minutes: 15` | `test_spread_wait_up_to_15_minutes_then_enter`, `test_spread_above_050_for_15_minutes_expires_the_signal_and_uses_the_level`, `test_spread_wait_window_still_open_at_data_end_is_pending` |
+| Risk 0.5% ($2.50 on $500), max 1% combined ($5), $500, 1:500 | `risk.per_trade_pct`, `max_combined_open_pct`, `account_equity_fallback`, `leverage`; shared ledger `live/risk.py` | `test_500_account_risk_is_250_and_unsizable_when_min_lot_too_big`, `test_combined_open_risk_never_above_one_percent`, `test_margin_at_leverage_reduces_lots_or_makes_signal_unsizable`, `test_shared_ledger_*` |
+| Min lot over the risk: UNSIZABLE, kept as paper; ATR stop never tightened | status "Unsizable (paper only)", not approvable | `test_unsizable_is_kept_as_paper_signal_and_cannot_be_approved`, `test_service_on_500_account_stores_unsizable_paper_signal_and_levels` |
+| Paper and executable performance reported separately | store `performance()` paper / executable / manual; sized backtest `executable_signals`, `unsizable_paper_signals` | `test_performance_reports_paper_executable_and_manual_separately`, `test_backtest_writes_decision_log_levels_and_unsizable_counts` |
+| Optional filters (SMA, break distance, ATR regime, tick volume, spread regime, false-breakout modes), all off | `filters:` | `test_filters_reject_a_candle_without_using_the_level` |
+| Live: signal issued within 2 h of its D1 close only | `max_signal_age_hours: 2` | `test_service_issues_strategy3_signal_only_within_two_hours` |
+| Completed candles only, no look-ahead | as sections 3-5 | `test_scan_signals_do_not_change_when_future_data_is_added` (both strategies) |
+
+Decision log: one row per D1 close (`decisions` table and `decisions_pmh_breakout.csv`) with the level,
+close, ATR and the action (`signal`, `below_level`, `above_level_used`, `filtered`,
+`awaiting_confirmation`, `reclaim_armed`, `signal_expired`, `breakout_blocked`, `breakout_ignored`,
+`no_level`). A filtered candle does not use up the level; a blocked, ignored or expired breakout does.
+
+Sizing order for a live signal: the breakout risk engine (one position per strategy, Strategy 3 and the
+channel within 3 sessions = one correlated exposure, margin at 1:500), then the account-wide
+`size_signal` against the shared `OpenRiskBook` (all strategies' open risk). The smaller size wins.
+Executable signals enter the shared ledger and leave it when the paper or manual trade ends.
+
+No optimisation or backtest of Strategy 3 is run until all four strategies are integrated (owner).
 
 ## 11. Adding a SELL strategy later
 
