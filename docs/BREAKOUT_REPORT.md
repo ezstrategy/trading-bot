@@ -1,4 +1,9 @@
-# Long-only breakout module: completion report (2026-11-27)
+# Long-only breakout module: completion report (2026-11-27, updated 2026-11-30)
+
+**2026-11-30:** Strategy A was replaced by **Strategy 3, previous-month high breakout** (`pmh_breakout`)
+with the owner's approved decisions; the 20-day channel is unchanged. Decisions, settings and the
+test for each: `docs/BREAKOUT_ARCHITECTURE.md` section 12. Strategy 3 is **not backtested or optimised**
+yet (owner: only after all four strategies are integrated). Full suite after the change: see the PR.
 
 Owner spec section 10 asks for five deliverables before live signals may be enabled.
 
@@ -6,7 +11,7 @@ Owner spec section 10 asks for five deliverables before live signals may be enab
 |---|---|---|
 | 1 | Architecture proposal | Done: `docs/BREAKOUT_ARCHITECTURE.md` |
 | 2 | Strategy rule implementation | Done: `src/quant_engine/breakout/` (A and B, version 1.0.0, BUY only) |
-| 3 | Backtest reproduction report | **Code done, real-data run pending.** It needs the owner's MT5 M5 history (2015+), which is on the PC. The PC was offline while this was built. No number from synthetic data is reported anywhere. Plan logged before the run as EXP-021 in `docs/EXPERIMENT_LOG.md`. |
+| 3 | Backtest reproduction report | **Code done, real-data run pending.** It needs the owner's MT5 M5 history (2015+), which is on the PC. The PC was offline while this was built. No number from synthetic data is reported anywhere. Plan logged before the run as EXP-022 in `docs/EXPERIMENT_LOG.md`. |
 | 4 | Unit-test results | Done: see below |
 | 5 | Paper-trading mode | Done: `breakout-run` / `breakout_paper.bat`, default `mode: paper` (stored + dashboard, nothing sent, nothing traded) |
 
@@ -21,7 +26,7 @@ Live signal generation stays **disabled**: `breakout.yaml` refuses `mode: live` 
 2. Make sure the M5 history is stored (it is, from the earlier research runs), then double-click
    `breakout_backtest.bat` once.
 3. Open `reports/breakout/<time>/report.md` or the dashboard's Breakout page. The result is added
-   to `docs/EXPERIMENT_LOG.md` as "EXP-021 result" and classified under the rulebook.
+   to `docs/EXPERIMENT_LOG.md` as "EXP-022 result" and classified under the rulebook.
 
 What the report will contain: both strategies on their own (2023+ main, full history,
 2015-2018 / 2019-2022 / 2023+, train before 2023 / test from 2023, yearly walk-forward), trades,

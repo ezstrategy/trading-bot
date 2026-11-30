@@ -15,7 +15,7 @@ import pandas as pd
 NY = "America/New_York"
 
 D1_COLUMNS = ["day", "open_time", "close_time", "open", "high", "low", "close", "n_bars", "spread_median",
-              "complete"]
+              "tick_volume", "complete"]
 
 
 def trading_day(times: pd.DatetimeIndex | pd.Series, boundary: str = "new_york_17") -> pd.DatetimeIndex:
@@ -55,11 +55,12 @@ def build_daily(m5: pd.DataFrame, boundary: str = "new_york_17", min_bars: int =
     day = trading_day(t, boundary)
     df = pd.DataFrame({"day": day, "time": t, "open": m5["open"].to_numpy(float), "high": m5["high"].to_numpy(float),
                        "low": m5["low"].to_numpy(float), "close": m5["close"].to_numpy(float),
-                       "spread": (m5["spread"].to_numpy(float) * point) if "spread" in m5 else np.nan})
+                       "spread": (m5["spread"].to_numpy(float) * point) if "spread" in m5 else np.nan,
+                       "tick_volume": m5["tick_volume"].to_numpy(float) if "tick_volume" in m5 else np.nan})
     g = df.groupby("day", sort=True)
     out = pd.DataFrame({"open_time": g["time"].first(), "open": g["open"].first(), "high": g["high"].max(),
                         "low": g["low"].min(), "close": g["close"].last(), "n_bars": g["time"].size(),
-                        "spread_median": g["spread"].median()})
+                        "spread_median": g["spread"].median(), "tick_volume": g["tick_volume"].sum(min_count=1)})
     out.index.name = "day"
     out = out.reset_index()
     out["close_time"] = day_close_time(out["day"], boundary)

@@ -220,18 +220,18 @@ def test_spread_above_maximum_blocks_entry_and_sell_is_disabled():
 # ------------------------------------------------------------------- risk
 def test_risk_uses_broker_tick_value_not_points():
     s = BreakoutConfig().risk
-    a = RiskEngine(s, spec()).assess(RiskCandidate("prev_month_high", 1, 2000, 1970), [], 100_000)
+    a = RiskEngine(s, spec()).assess(RiskCandidate("pmh_breakout", 1, 2000, 1970), [], 100_000)
     # $500 at 0.5%: 30 price units x $100 per unit per lot = $3,000/lot -> 0.16 lots
     assert a.approved and a.lots == 0.16 and a.risk_pct <= 0.5
-    b = RiskEngine(s, spec(contract_size=10, tick_value=0.1)).assess(RiskCandidate("prev_month_high", 1, 2000, 1970), [], 100_000)
+    b = RiskEngine(s, spec(contract_size=10, tick_value=0.1)).assess(RiskCandidate("pmh_breakout", 1, 2000, 1970), [], 100_000)
     assert b.lots == pytest.approx(1.66)
 
 
 def test_risk_min_lot_skip_and_allowed_levels():
     eng = RiskEngine(BreakoutConfig().risk, spec())
-    d = eng.assess(RiskCandidate("prev_month_high", 1, 2000, 1955), [], 500)
-    assert not d.approved and d.reason.startswith("skipped: minimum lot") and "9.00%" in d.reason
-    assert not eng.assess(RiskCandidate("prev_month_high", 1, 2000, 1990), [], 1e6, risk_pct=2.0).approved
+    d = eng.assess(RiskCandidate("pmh_breakout", 1, 2000, 1955), [], 500)
+    assert not d.approved and d.unsizable and d.reason.startswith("UNSIZABLE: minimum lot") and "9.00%" in d.reason
+    assert not eng.assess(RiskCandidate("pmh_breakout", 1, 2000, 1990), [], 1e6, risk_pct=2.0).approved
 
 
 def test_risk_one_position_per_strategy_correlation_and_combined_cap():
@@ -239,32 +239,32 @@ def test_risk_one_position_per_strategy_correlation_and_combined_cap():
     eng = RiskEngine(s, spec())
     c = RiskCandidate("channel_20d", 100, 2000, 1970)
     assert "already has" in eng.assess(c, [Exposure("channel_20d", 50, 0.5)], 1e5).reason
-    corr = eng.assess(c, [Exposure("prev_month_high", 100, 0.5)], 1e5)
+    corr = eng.assess(c, [Exposure("pmh_breakout", 100, 0.5)], 1e5)
     assert not corr.approved and "not doubled" in corr.reason
-    far = eng.assess(c, [Exposure("prev_month_high", 90, 0.5)], 1e5)
+    far = eng.assess(c, [Exposure("pmh_breakout", 90, 0.5)], 1e5)
     assert far.approved
     s2 = s.model_copy(update={"max_combined_open_pct": 0.5})
-    assert "combined" in RiskEngine(s2, spec()).assess(c, [Exposure("prev_month_high", 90, 0.5)], 1e5).reason
+    assert "combined" in RiskEngine(s2, spec()).assess(c, [Exposure("pmh_breakout", 90, 0.5)], 1e5).reason
 
 
 def test_risk_split_policy_shares_one_budget_same_day():
     s = BreakoutConfig().risk.model_copy(update={"correlated_policy": "split"})
     eng = RiskEngine(s, spec())
-    ds = eng.batch([RiskCandidate("prev_month_high", 5, 2000, 1970), RiskCandidate("channel_20d", 5, 2000, 1970)], [], 1e5)
+    ds = eng.batch([RiskCandidate("pmh_breakout", 5, 2000, 1970), RiskCandidate("channel_20d", 5, 2000, 1970)], [], 1e5)
     assert all(d.approved for d in ds) and sum(d.risk_pct for d in ds) <= 0.5 + 1e-9
 
 
 def test_risk_primary_only_batch_keeps_primary():
     eng = RiskEngine(BreakoutConfig().risk, spec())
-    ds = eng.batch([RiskCandidate("channel_20d", 5, 2000, 1970), RiskCandidate("prev_month_high", 5, 2000, 1970)], [], 1e5)
-    assert not ds[0].approved and ds[1].approved and "prev_month_high" in ds[0].reason
+    ds = eng.batch([RiskCandidate("channel_20d", 5, 2000, 1970), RiskCandidate("pmh_breakout", 5, 2000, 1970)], [], 1e5)
+    assert not ds[0].approved and ds[1].approved and "pmh_breakout" in ds[0].reason
 
 
 # -------------------------------------------------------------- config
 def test_config_defaults_and_review_gate(tmp_path):
     c = load_breakout_config("config")
     assert c.mode == "paper" and c.risk.per_trade_pct == 0.5 and c.risk.max_combined_open_pct == 1.0
-    assert c.strategies.prev_month_high.reset_mode == "new_month"
+    assert c.pmh.reclaim_mode == "none" and c.pmh.max_spread == 0.5 and c.risk.leverage == 500
     with pytest.raises(Exception):
         BreakoutConfig(mode="live")
     assert BreakoutConfig(mode="live", live_review_approved_by="owner 2026-12-01").mode == "live"
@@ -276,7 +276,7 @@ def test_config_defaults_and_review_gate(tmp_path):
 
 
 # ------------------------------------------------------------------ scan
-def test_scan_prev_month_high_signal_once_and_explained():
+def test_scan_pmh_breakout_signal_once_and_explained():
     days, ohlc = monthly_series()
     m5 = m5_from_daily(days, ohlc)
     cfg = BreakoutConfig()
@@ -286,7 +286,7 @@ def test_scan_prev_month_high_signal_once_and_explained():
     sig = res.signals
     assert [e.day.strftime("%Y-%m-%d") for e in sig] == ["2024-02-06"]
     e = sig[0]
-    assert e.level == 2010.0 and e.d1_close == 2020.0 and e.key == "prev_month_high:1.0.0:2024-02-06"
+    assert e.level == 2010.0 and e.d1_close == 2020.0 and e.key == "pmh_breakout:1.0.0:2024-02:initial"
     assert e.trade.entry_time == pd.Timestamp("2024-02-06 23:00", tz=UTC)     # 18:00 NY reopen
     assert e.trade.stop == pytest.approx(e.trade.entry - 1.5 * e.atr)
     assert "above the highest high of January 2024" in e.explanation
@@ -343,7 +343,7 @@ def test_backtest_run_and_report(tmp_path):
     cfg = BreakoutConfig()
     run = run_backtest(m5, cfg, spec())
     per = run.results["per_strategy"]
-    assert set(per) == {"prev_month_high", "channel_20d"}
+    assert set(per) == {"pmh_breakout", "channel_20d"}
     for p in per.values():
         assert p["full_history"]["trades"] >= 1
         assert {"win_rate_pct", "profit_factor", "expectancy_r", "net_r", "max_drawdown_r", "max_losing_streak",
@@ -356,6 +356,6 @@ def test_backtest_run_and_report(tmp_path):
     out = write_report(run, tmp_path / "rep")
     md = (out / "report.md").read_text()
     assert "Swap: NOT INCLUDED" in md and "stop counted first" in md
-    assert (out / "results.json").exists() and (out / "events_prev_month_high.csv").exists()
-    tr = trades_of(run.scans["prev_month_high"])
+    assert (out / "results.json").exists() and (out / "events_pmh_breakout.csv").exists()
+    tr = trades_of(run.scans["pmh_breakout"])
     assert (pd.to_datetime(tr["entry_time"]) >= pd.to_datetime(tr["signal_time"])).all()

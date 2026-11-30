@@ -329,3 +329,15 @@ code); negligible.
   $40-90, 0.01 lot risks about $40-90 = 8-18% of $500, so on a $500 account nearly every signal is
   skipped at 0.5% risk.
 - **Run**: `breakout_backtest.bat` once on the PC. Result to be added below as "EXP-022 result".
+
+## 2026-11-30: EXP-022 amended before any run (Strategy 3 replaces Strategy A)
+- Owner approved Strategy 3 (previous-month high breakout, `pmh_breakout` 1.0.0, `config/pmh_breakout.yaml`)
+  and asked that it replace Strategy A in the breakout module; the 20-day channel stays as written above.
+- Rules that differ from Strategy A: max spread $0.50 with a 15-minute wait, then the signal expires
+  (A: $1.00, no wait); a signal is issued live only within 2 h of the D1 close; break-even, trailing,
+  re-entry and all filters are built but OFF. Level, entry, 1.5 x ATR stop, 2R target, 5 sessions unchanged.
+- Account: $500 at 1:500, 0.5% per trade, 1% combined across all strategies (docs/RISK_RULES.md);
+  UNSIZABLE and BLOCKED_OPEN_RISK signals are paper only. Paper and executable results reported apart.
+- Not run. No optimisation until all four strategies are integrated (owner). Missing history (for
+  example 2015-2019 on the PC) is to be reported in the data section of the report, not filled in.
+

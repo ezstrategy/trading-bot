@@ -74,6 +74,7 @@ def overview(c: AppContext = Depends(ctx)) -> dict:
     return {"mode": b.mode, "review_approved_by": b.live_review_approved_by, "statuses": STATUSES,
             "risk": b.risk.model_dump(), "strategies": [s.describe() for s in strategies(b, only_enabled=False)],
             "state": state, "signals": st.all(300), "performance": st.performance(),
+            "pmh_levels": st.levels("pmh_breakout", 24), "pmh_decisions": st.decisions("pmh_breakout", 30),
             "broker_offset": _broker_offset(c), "backtest": _latest_summary(b)}
 
 

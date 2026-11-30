@@ -42,7 +42,8 @@ class StrategyParams(_Strict):
 
 
 class StrategiesConfig(_Strict):
-    prev_month_high: StrategyParams = Field(default_factory=lambda: StrategyParams(reset_mode="new_month"))
+    """Strategies configured in breakout.yaml. Strategy 3 (previous-month high, ``pmh_breakout``) has its
+    own file, ``pmh_breakout.yaml`` (it replaced the earlier ``prev_month_high`` entry, owner 2026-11-30)."""
     channel_20d: StrategyParams = Field(default_factory=StrategyParams)
 
     @model_validator(mode="after")
@@ -50,6 +51,57 @@ class StrategiesConfig(_Strict):
         if self.channel_20d.reset_mode != "close_below_level":
             raise ValueError("channel_20d.reset_mode must be close_below_level (its level changes every day)")
         return self
+
+
+class PMHFilters(_Strict):
+    """Optional filters of Strategy 3 (all off by default; owner approval 2026-11-30)."""
+    sma200_enabled: bool = False
+    sma_period: int = Field(200, ge=2)
+    break_distance_enabled: bool = False
+    break_distance_min_atr: float = Field(0.1, ge=0)
+    break_distance_max_atr: float = Field(1.0, gt=0)
+    atr_regime_enabled: bool = False
+    atr_regime_long_period: int = Field(100, ge=2)
+    atr_regime_min: float = Field(0.7, ge=0)
+    atr_regime_max: float = Field(1.8, gt=0)
+    tick_volume_enabled: bool = False
+    tick_volume_days: int = Field(20, ge=2)
+    tick_volume_mult: float = Field(1.2, gt=0)
+    spread_regime_enabled: bool = False
+    spread_regime_days: int = Field(20, ge=2)
+    spread_regime_mult: float = Field(2.0, gt=0)
+    false_breakout_mode: Literal["off", "close_buffer", "close_location", "two_closes"] = "off"
+    close_buffer_atr: float = Field(0.2, ge=0)
+    close_location_min: float = Field(0.6, ge=0, le=1)
+
+
+class PMHConfig(_Strict):
+    """Strategy 3: previous-month high breakout (``config/pmh_breakout.yaml``)."""
+    enabled: bool = True
+    version: str = "1.0.0"
+    min_break_distance: float = Field(0.0, ge=0)
+    reclaim_mode: Literal["none", "after_failure", "after_close_below"] = "none"
+    reclaim_buffer_atr: float = Field(0.25, ge=0)
+    max_reentries: int = Field(1, ge=0)
+    atr_period: int = Field(14, ge=1)
+    stop_atr_mult: float = Field(1.5, gt=0)
+    target_r: float | None = Field(2.0, gt=0)
+    be_enabled: bool = False
+    be_trigger_r: float = Field(1.0, gt=0)
+    be_offset_r: float = Field(0.1, ge=0)
+    trail_enabled: bool = False
+    trail_start_r: float = Field(1.0, ge=0)
+    trail_atr_mult: float = Field(2.0, gt=0)
+    max_sessions: int = Field(5, ge=1)
+    max_spread: float = Field(0.50, gt=0)
+    entry_wait_minutes: float = Field(15, ge=0)
+    max_signal_age_hours: float = Field(2, gt=0)
+    filters: PMHFilters = Field(default_factory=PMHFilters)
+
+    def rule_hash(self) -> str:
+        """Short hash of every rule parameter (identifies an exact rule set)."""
+        d = self.model_dump(exclude={"enabled", "max_signal_age_hours"})
+        return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:12]
 
 
 class ValidationConfig(_Strict):
@@ -60,13 +112,14 @@ class ValidationConfig(_Strict):
 
 class RiskSettings(_Strict):
     account_equity_fallback: float = Field(500, gt=0)
+    leverage: float = Field(500, gt=0)          # owner 2026-11-30: $500 at 1:500; margin is checked
     per_trade_pct: float = 0.5
     allowed_risk_pct: list[float] = Field(default_factory=lambda: [0.25, 0.5, 1.0])
     max_combined_open_pct: float = Field(1.0, gt=0)
     one_position_per_strategy: bool = True
     correlation_window_sessions: int = Field(3, ge=0)
     correlated_policy: Literal["primary_only", "split"] = "primary_only"
-    primary_order: list[str] = Field(default_factory=lambda: ["prev_month_high", "channel_20d"])
+    primary_order: list[str] = Field(default_factory=lambda: ["pmh_breakout", "channel_20d"])
     skip_if_min_lot_over: bool = True
 
     @model_validator(mode="after")
@@ -127,6 +180,7 @@ class BreakoutConfig(_Strict):
     live_review_approved_by: str = ""
     daily: DailyConfig = Field(default_factory=DailyConfig)
     strategies: StrategiesConfig = Field(default_factory=StrategiesConfig)
+    pmh: PMHConfig = Field(default_factory=PMHConfig)
     validation: ValidationConfig = Field(default_factory=ValidationConfig)
     risk: RiskSettings = Field(default_factory=RiskSettings)
     costs: CostSettings = Field(default_factory=CostSettings)
@@ -147,8 +201,10 @@ class BreakoutConfig(_Strict):
                              "reproduction, unit tests and paper mode); use mode: paper until then")
         return self
 
-    def strategy_params(self, strategy_id: str) -> StrategyParams:
+    def strategy_params(self, strategy_id: str) -> StrategyParams | PMHConfig:
         """Parameters of one strategy by id."""
+        if strategy_id == "pmh_breakout":
+            return self.pmh
         try:
             return getattr(self.strategies, strategy_id)
         except AttributeError as exc:
@@ -156,12 +212,15 @@ class BreakoutConfig(_Strict):
 
 
 def load_breakout_config(config_dir: str | Path | None = None) -> BreakoutConfig:
-    """Read ``breakout.yaml`` (defaults when the file is missing)."""
+    """Read ``breakout.yaml`` plus Strategy 3's ``pmh_breakout.yaml`` (defaults for a missing file)."""
     root = Path(config_dir or os.getenv("QE_CONFIG_DIR", "config"))
-    p = root / "breakout.yaml"
-    if not p.exists():
-        return BreakoutConfig()
+    p, q = root / "breakout.yaml", root / "pmh_breakout.yaml"
     try:
-        return BreakoutConfig(**(yaml.safe_load(p.read_text(encoding="utf-8")) or {}))
+        body = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
+        if q.exists():
+            if "pmh" in body:
+                raise ValueError("Strategy 3 settings belong in pmh_breakout.yaml only")
+            body["pmh"] = yaml.safe_load(q.read_text(encoding="utf-8")) or {}
+        return BreakoutConfig(**body)
     except Exception as exc:
-        raise ConfigError(f"Invalid {p}: {exc}") from exc
+        raise ConfigError(f"Invalid breakout config in {root}: {exc}") from exc

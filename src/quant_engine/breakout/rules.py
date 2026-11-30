@@ -118,13 +118,13 @@ def _common(p: StrategyParams) -> dict:
         reset_rules=_RESET_TEXT[p.reset_mode])
 
 
-def strategies(cfg: BreakoutConfig, only_enabled: bool = True) -> list[BreakoutStrategy]:
-    """The configured breakout strategies (A first: it is the primary candidate)."""
-    a, b = cfg.strategies.prev_month_high, cfg.strategies.channel_20d
+def strategies(cfg: BreakoutConfig, only_enabled: bool = True) -> list:
+    """The configured breakout strategies: Strategy 3 (previous-month high, primary) first, then the
+    20-day channel. Strategy 3 replaced the earlier ``prev_month_high`` strategy (owner 2026-11-30)."""
+    from .pmh import PMHStrategy
+    b = cfg.strategies.channel_20d
     out = [
-        BreakoutStrategy("prev_month_high", "Previous Month High Breakout", "primary", 1, a,
-                         lambda d1, c, p: prev_month_high(d1, c.daily.min_days_in_month),
-                         "highest high of the previous completed calendar month", **_common(a)),
+        PMHStrategy(cfg.pmh),
         BreakoutStrategy("channel_20d", f"{b.channel_days}-Day Daily Channel Breakout", "secondary", 1, b,
                          lambda d1, c, p: channel_high(d1, p.channel_days),
                          f"highest high of the previous {b.channel_days} completed D1 candles", **_common(b)),
@@ -132,8 +132,10 @@ def strategies(cfg: BreakoutConfig, only_enabled: bool = True) -> list[BreakoutS
     return [s for s in out if s.params.enabled or not only_enabled]
 
 
-def with_params(s: BreakoutStrategy, **changes) -> BreakoutStrategy:
+def with_params(s, **changes):
     """Copy of a strategy with changed parameters (for the neighbourhood table and walk-forward)."""
+    if hasattr(s, "with_params"):
+        return s.with_params(**changes)
     from dataclasses import replace
     p = s.params.model_copy(update=changes)
     return replace(s, params=p, **_common(p))

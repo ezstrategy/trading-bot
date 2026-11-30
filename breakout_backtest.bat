@@ -1,5 +1,5 @@
 @echo off
-REM Double-click: EXP-021, reproduce the long-only D1 breakout results (Strategy A + B) on the MT5 M5 history.
+REM Double-click: EXP-022, long-only D1 breakouts (Strategy 3 previous-month high + 20-day channel) on the MT5 M5 history.
 REM Run once. First refresh the broker spec (swap!) with: python -m quant_engine mt5-instrument --profile my_broker
 cd /d "%~dp0"
 if exist .venv\Scripts\activate.bat call .venv\Scripts\activate.bat

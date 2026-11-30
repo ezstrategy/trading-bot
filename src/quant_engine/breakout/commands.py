@@ -120,8 +120,11 @@ def run_cmd(cfg: AppConfig, config_dir: str | None, session: Any, args: Any, now
     if bcfg.mode == "live":
         from ..notify.telegram import TelegramNotifier
         notifier = TelegramNotifier.from_env()
+    from ..live.risk import OpenRiskBook
+    er = cfg.engine.risk           # account-wide rules shared with every strategy (docs/RISK_RULES.md)
     svc = BreakoutService(bcfg, session.collector, spec, SignalStore(bcfg.store.path), equity=equity,
-                          spread_now=spread_now, notifier=notifier, now=now, point=session.symbol.point or None)
+                          spread_now=spread_now, notifier=notifier, now=now, point=session.symbol.point or None,
+                          risk_book=OpenRiskBook(er.open_risk_file), max_open_risk_pct=er.max_open_risk_pct)
     if args.once:
         out(json.dumps(svc.cycle(), default=str))
         return 0
