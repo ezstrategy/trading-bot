@@ -186,3 +186,104 @@ def run_lb_natural(cfg: AppConfig, store: ParquetStore, dataset: str, point: flo
     (out / "results.json").write_text(json.dumps(res, indent=2, default=str), encoding="utf-8")
     log.info("lb_natural_done", extra={"capped_trades": capped_days})
     return res
+
+
+# --------------------------------------------------------------------------- account rules (2026-11-30)
+
+def account_run(tr: pd.DataFrame, balance: float = 500.0, per_trade_pct: float = 0.5,
+                max_open_risk_pct: float = 1.0, contract: float = 100.0, volume_min: float = 0.01,
+                volume_step: float = 0.01) -> tuple[dict, pd.DataFrame]:
+    """Owner's account rules (2026-11-30) on a costed trade list, in time order with compounding.
+
+    Each signal goes through :func:`live.risk.size_signal` at its own stop (never tightened), with the
+    risk of positions still open at its entry time counted against ``max_open_risk_pct``. EXECUTABLE
+    signals change the account; UNSIZABLE / BLOCKED ones are kept as paper signals. Returns the
+    paper-vs-executable summary and the ledger.
+    """
+    from ..live.risk import size_signal
+    tr = tr.sort_values("entry_time").reset_index(drop=True)
+    entry_t = pd.to_datetime(tr["entry_time"], utc=True)
+    exit_t = pd.to_datetime(tr["exit_time"], utc=True) if "exit_time" in tr else entry_t
+    e, peak, max_dd = balance, balance, 0.0
+    open_pos: list[tuple[pd.Timestamp, float, float]] = []     # (exit time, risk money, pnl)
+    rows = []
+    for i, x in enumerate(tr.itertuples(index=False)):
+        now = entry_t.iloc[i]
+        for p in [p for p in open_pos if p[0] <= now]:            # settle positions closed before this entry
+            open_pos.remove(p)
+            e += p[2]
+            peak, max_dd = max(peak, e), max(max_dd, 1 - e / max(peak, e))
+        extra = max(float(x.risk) * float(x.cost_r), 0.0)
+        d = size_signal(e, float(x.entry), float(x.stop), per_trade_pct=per_trade_pct,
+                        max_open_risk_pct=max_open_risk_pct, open_risk_money=sum(p[1] for p in open_pos),
+                        contract_size=contract, volume_min=volume_min, volume_step=volume_step,
+                        cost_per_unit=extra)
+        pnl = d.lots * contract * float(x.risk) * float(x.r) if d.executable else 0.0
+        if d.executable:
+            open_pos.append((exit_t.iloc[i], d.risk_money, pnl))
+        rows.append({"entry_time": now, "status": d.status, "lots": d.lots, "risk_pct": d.risk_pct,
+                     "min_lot_risk_pct": d.min_lot_risk_pct, "r": float(x.r), "pnl": pnl, "equity_before": e})
+    for p in open_pos:
+        e += p[2]
+        peak, max_dd = max(peak, e), max(max_dd, 1 - e / max(peak, e))
+    led = pd.DataFrame(rows)
+    if led.empty:
+        return {"signals": 0}, led
+
+    def rstats(r: np.ndarray) -> dict:
+        if not len(r):
+            return {"trades": 0}
+        g, lo = r[r > 0].sum(), -r[r < 0].sum()
+        return {"trades": int(len(r)), "win%": round(100 * float((r > 0).mean()), 1),
+                "PF": round(float(g / lo), 2) if lo > 0 else np.nan, "exp_R": round(float(r.mean()), 3),
+                "total_R": round(float(r.sum()), 1)}
+
+    ex = led[led["status"] == "EXECUTABLE"]
+    tk = ex[ex["pnl"] != 0]
+    gains, losses = tk.loc[tk["pnl"] > 0, "pnl"].sum(), -tk.loc[tk["pnl"] < 0, "pnl"].sum()
+    summ = {"start_balance": balance, "signals": len(led),
+            "paper_all": rstats(led["r"].to_numpy()),
+            "executable": {**rstats(ex["r"].to_numpy()), "end_balance": round(e, 2),
+                           "return%": round(100 * (e / balance - 1), 1), "max_dd%": round(100 * max_dd, 1),
+                           "PF_$": round(float(gains / losses), 2) if losses > 0 else np.nan,
+                           "max_risk%": round(float(ex["risk_pct"].max()), 2) if len(ex) else np.nan},
+            "paper_only_unsizable": rstats(led.loc[led["status"] == "UNSIZABLE", "r"].to_numpy()),
+            "paper_only_blocked": rstats(led.loc[led["status"] == "BLOCKED_OPEN_RISK", "r"].to_numpy()),
+            "unsizable%": round(100 * float((led["status"] == "UNSIZABLE").mean()), 1)}
+    return summ, led
+
+
+def run_lb_account(trades_csv: str | Path, out_dir: str | Path, balance: float = 500.0, per_trade_pct: float = 0.5,
+                   max_open_risk_pct: float = 1.0, windows=WINDOWS) -> dict:
+    """Paper vs executable London breakout under the 2026-11-30 account rules; writes ``report.md``."""
+    tr = pd.read_csv(trades_csv)
+    tr["entry_time"] = pd.to_datetime(tr["entry_time"], utc=True)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    rows, res = [], {}
+    for wn, since in windows:
+        x = tr if since is None else tr[tr["entry_time"] >= pd.Timestamp(since, tz="UTC")]
+        s, led = account_run(x, balance, per_trade_pct, max_open_risk_pct)
+        res[wn] = s
+        led.to_csv(out / f"ledger_{_wslug(wn)}.csv", index=False)
+        for part in ("paper_all", "executable", "paper_only_unsizable", "paper_only_blocked"):
+            rows.append({"window": wn, "set": part, **s[part]})
+    cols = ["window", "set", "trades", "win%", "PF", "exp_R", "total_R", "end_balance", "return%", "max_dd%",
+            "PF_$", "max_risk%"]
+    md = ["# London breakout under the account rules of 2026-11-30 (paper vs executable)\n",
+          f"- **trades**: `{trades_csv}` (costs included; stop = the strategy's own, never tightened)",
+          f"- **account**: ${balance:,.0f}, {per_trade_pct:g}% per trade at the stop incl. costs, at most "
+          f"{max_open_risk_pct:g}% combined open risk, 0.01 lot minimum and step",
+          "- **UNSIZABLE** = 0.01 lot would risk more than the per-trade limit: kept as a paper signal. "
+          "**BLOCKED** = no room left under the combined limit: paper signal.\n",
+          _table(pd.DataFrame(rows).reindex(columns=cols), cols),
+          "\npaper_all = every signal in R (what the strategy did); executable = only the signals the account "
+          "could take, with real lot sizes and compounding; paper_only_* = the signals the account could not take.\n",
+          "_Back-test, signals only. Not a forecast._\n"]
+    (out / "report.md").write_text("\n".join(md), encoding="utf-8")
+    (out / "results.json").write_text(json.dumps(res, indent=2, default=str), encoding="utf-8")
+    return res | {"report": str(out / "report.md")}
+
+
+def _wslug(w: str) -> str:
+    return "since_2023" if w.startswith("since") else "all"

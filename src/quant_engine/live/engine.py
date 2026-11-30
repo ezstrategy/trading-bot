@@ -31,7 +31,8 @@ from ..notify.telegram import Notifier
 from ..strategy.backtest import Backtester
 from ..strategy.lifecycle import simulate
 from ..timeframes import Timeframe
-from .sizing import lot_size
+from .risk import OpenRiskBook, size_signal
+from .sizing import lot_size  # noqa: F401  (kept for callers that size without the account rules)
 from .state import CLOSED, OPEN, PENDING, EngineState, SentSignal
 
 log = get_logger(__name__)
@@ -50,6 +51,7 @@ class SignalEngine:
         self.now = now or (lambda: pd.Timestamp.now(tz="UTC"))
         self.news_fetch = news_fetch
         self.state = EngineState(self.live.state_dir)
+        self.book = OpenRiskBook(cfg.engine.risk.open_risk_file)     # shared by all strategies
         self.calendar = NewsCalendar(load_calendar(cfg.strategy.news.calendar_file), cfg.strategy.news)
 
     # ------------------------------------------------------------ helpers
@@ -131,26 +133,24 @@ class SignalEngine:
         bal = self.balance() or self.live.balance_fallback
         risk = self.cfg.engine.risk
         costs, point = self.cfg.strategy.research.costs, self.symbol.point or 0.01
-        # costs not inside entry / stop: spread floor + slippage on both fills (owner rule 2026-11-27)
+        # costs not inside entry / stop: spread floor + slippage on both fills
         cost_per_unit = (costs.min_spread_points + 2 * costs.slippage_points) * point
-        size = lot_size(bal, risk.per_trade_pct, sig.entry, sig.stop_loss,
-                        self.symbol.contract_size or 100.0, self.symbol.volume_min or 0.01,
-                        self.symbol.volume_step or 0.01, cost_per_unit=cost_per_unit,
-                        commission_per_lot=costs.commission_per_lot, skip_if_over=risk.skip_if_min_lot_over)
-        if size.skipped:
-            # natural stop first: never move the stop or raise the risk to make a signal fit
-            self.state.log("logged", f"{sig.side} {sig.grade}: {size.note}", now or self.now(),
-                           sig.time.isoformat(), sent=False)
-            log.info("signal_skipped_risk", extra={"signal_time": str(sig.time), "side": sig.side,
-                                                   "balance": bal, "note": size.note})
-            return None
-        text = msg.signal_text(sig, self.symbol.name, size.lots, self.cfg.engine.risk.per_trade_pct,
-                               self._digits(), self.cfg.strategy.entry.expiry_candles * 5, size.note)
+        dec = size_signal(bal, sig.entry, sig.stop_loss, per_trade_pct=risk.per_trade_pct,
+                          max_open_risk_pct=risk.max_open_risk_pct, open_risk_money=self.book.total(),
+                          contract_size=self.symbol.contract_size or 100.0,
+                          volume_min=self.symbol.volume_min or 0.01, volume_step=self.symbol.volume_step or 0.01,
+                          cost_per_unit=cost_per_unit, commission_per_lot=costs.commission_per_lot)
+        # UNSIZABLE / BLOCKED signals are still sent and followed, marked PAPER ONLY (owner 2026-11-30)
+        text = msg.signal_text(sig, self.symbol.name, dec.lots, risk.per_trade_pct, self._digits(),
+                               self.cfg.strategy.entry.expiry_candles * 5, dec.note, paper=dec.paper)
         mid = self._send("signal", text, sig.time.isoformat())
-        sent = SentSignal(sig, mid, size.lots, size.note)
+        sent = SentSignal(sig, mid, dec.lots, dec.note, sizing=dec.status)
+        if dec.executable:
+            self.book.add(sig.strategy or "engine", sent.key, dec.risk_money)
         self.state.signals[sent.key] = sent
         log.info("signal_sent", extra={"signal_time": str(sig.time), "side": sig.side, "grade": sig.grade,
-                                       "score": sig.score, "entry": sig.entry, "lots": size.lots})
+                                       "score": sig.score, "entry": sig.entry, "lots": dec.lots,
+                                       "sizing": dec.status, "open_risk": self.book.total()})
         return sent.key
 
     def _follow(self, sent: SentSignal, t, h, l, c) -> int:
@@ -158,6 +158,7 @@ class SignalEngine:
         idx = t.get_indexer([s.time - Timeframe.M5.delta])[0]
         if idx < 0:
             sent.status, sent.outcome = CLOSED, "history no longer available"
+            self.book.close(s.strategy or "engine", sent.key)
             return 0
         res = simulate(s, t, h, l, c, self.cfg.strategy, idx)
         new = res.events[sent.events_sent:]
@@ -167,6 +168,7 @@ class SignalEngine:
         sent.status = OPEN if res.filled and res.is_open else PENDING if res.is_open else CLOSED
         if not res.is_open:
             sent.outcome, sent.r = res.outcome, round(res.r, 4)
+            self.book.close(s.strategy or "engine", sent.key)
         return len(new)
 
     def _news_alerts(self, now: pd.Timestamp) -> int:

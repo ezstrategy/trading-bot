@@ -291,3 +291,15 @@ code); negligible.
   sideways). If none passes: stop, the 3 modes are not backtested on H1 (rule 7, no fishing).
 - **If it passes**: one pre-registered 3-mode backtest with the H1 regime, costs included, 2023+ as the
   owner's main window and full history secondary; plan written in this log before that run.
+
+## 2026-11-30: account rules (owner decisions) applied to the London breakout (not a new strategy test)
+- Owner: $500 at 1:500, 0.5% per trade, at most 1% combined open risk across all strategies, UNSIZABLE
+  signals kept as paper, stops never tightened, paper and executable results reported separately; London
+  breakout reduced from 2% to 0.5%. Code `live/risk.py`, rules `docs/RISK_RULES.md`.
+- Pre-check on the EXP-016 capped trade list (`lb-account`, research_data/exp016_trades_original.csv):
+  since 2023 all 695 signals are UNSIZABLE on $500 (smallest stop $3.15 > $2.50 for 0.01 lot); paper
+  695 trades, PF 1.24, +0.105R. All history: 39 executable (2015-2016 small stops), 2,115 paper. The
+  natural-stop list (EXP-020, stops wider) can only be more UNSIZABLE; to be re-run on the PC with
+  `lb-account --trades reports/lb_natural_mt5_exp020/trades_natural.csv`.
+- 0.01 lot fits 0.5% only when the stop (plus costs) is under $2.50 per oz on $500; at the natural stop's
+  median ($14.40 since 2023) the account would need about $2,900, and about $13,000 for 95% of signals.

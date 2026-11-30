@@ -16,6 +16,7 @@
     python -m quant_engine classics [--start 2020-01-01]   (well-known public strategies, backtested)
     python -m quant_engine london [--start 2020-01-01]     (polish the London breakout, checked on unseen data)
     python -m quant_engine gtc [--start 2020-01-01]        (owner's GTC-SBR strategy: experiments A-F, audit report)
+    python -m quant_engine lb-account --trades <csv>       (London breakout, paper vs executable under the account rules)
     python -m quant_engine lb-natural                      (EXP-020: natural stop + 2% sizing, skipped-signal count)
     python -m quant_engine lb-scaleout                     (EXP-018: 3-part T1/T2/T3 exit on the gold breakout, one run)
     python -m quant_engine lb-symbols                      (EXP-017: same London breakout on silver / FX, one run)
@@ -188,6 +189,11 @@ def build_parser() -> argparse.ArgumentParser:
     ln.add_argument("--risk", type=float, default=None, help="max risk %% (default: engine risk.per_trade_pct)")
     ln.add_argument("--leverage", type=float, default=500)
     ln.add_argument("--out")
+    la = sub.add_parser("lb-account", help="London breakout: paper vs executable under the 2026-11-30 account rules")
+    la.add_argument("--trades", default="research_data/exp016_trades_original.csv",
+                    help="costed trade list, e.g. reports/lb_natural_mt5_exp020/trades_natural.csv")
+    la.add_argument("--balance", type=float, default=None, help="default: engine live.balance_fallback")
+    la.add_argument("--out")
     so = sub.add_parser("lb-scaleout", help="EXP-018: 3-part scale-out exit (T1/T2/T3) on the gold London breakout")
     so.add_argument("--source", choices=["mt5", "dukascopy"], default="mt5")
     so.add_argument("--start", default="2015-01-01")
@@ -457,6 +463,15 @@ def run(argv: Sequence[str] | None = None, mt5_module: Any | None = None,
         print(json.dumps([{k: r[k] for k in ("version", "window", "start_balance", "signals", "taken", "skipped",
                                               "skipped%", "end_balance", "max_dd%")} for r in res["sizing"]],
                          indent=1, default=str))
+        print(f"Report: {res['report']}")
+        return 0
+    if args.cmd == "lb-account":
+        from .research.lb_natural import run_lb_account
+        out = args.out or f"reports/lb_account_{pd.Timestamp.now(tz='UTC'):%Y%m%dT%H%M%S}"
+        rk = cfg.engine.risk
+        res = run_lb_account(args.trades, out, args.balance or cfg.engine.live.balance_fallback, rk.per_trade_pct,
+                             rk.max_open_risk_pct)
+        print(json.dumps({k: v for k, v in res.items() if k != "report"}, indent=1, default=str))
         print(f"Report: {res['report']}")
         return 0
     if args.cmd == "lb-scaleout":

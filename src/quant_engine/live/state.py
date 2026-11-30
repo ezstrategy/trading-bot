@@ -35,6 +35,7 @@ class SentSignal:
     outcome: str = "pending"
     r: float | None = None
     alerts: list[str] = field(default_factory=list)   # news event times already alerted
+    sizing: str = "EXECUTABLE"     # EXECUTABLE, or UNSIZABLE / BLOCKED_OPEN_RISK = paper signal (live/risk.py)
 
     @property
     def key(self) -> str:
