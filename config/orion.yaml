@@ -1,0 +1,96 @@
+# Strategy 1 "Orion-inspired" XAUUSD breakout (owner spec + approval 2026-11-30).
+# An independent trend-filtered previous-day breakout. NOT a copy of any commercial Orion EA.
+# SIGNALS ONLY: nothing in this module can place, modify or close an order. Every signal needs the
+# owner's manual approval. These settings belong to this strategy only. The shared account risk
+# rules in engine.yaml are read for sizing but never changed here; breakout.yaml / strategy.yaml
+# are not used.
+# Changing any rule below means a new `version`.
+
+# off   = nothing runs
+# paper = signals from live MT5 data are generated, stored and logged; nothing is sent to Telegram
+mode: paper
+version: "1.0.0"
+symbol: XAUUSD
+
+day:
+  # Trading day used to build D1 candles from M5: the metals day ending 17:00 New York (DST-correct).
+  # GUESS: the owner's broker server D1 uses this boundary (true for GMT+2/+3 servers).
+  boundary: new_york_17            # new_york_17 | utc_midnight
+  min_m5_bars_per_day: 100         # fewer M5 bars -> D1 flagged incomplete -> no signal from it
+  # Weekday dates on which gold does not trade; a missing day on these dates is not a data gap.
+  # Any other missing weekday between D-1 and D blocks day D ("previous day missing").
+  holidays_mmdd: ["12-25", "01-01"]
+
+trend:
+  sma_period: 200                  # D1 simple moving average of closes, D-1 included
+  # Owner 2026-11-30: use the completed D1 candle CLOSE. (whole_candle = low/high beyond the SMA)
+  test: close                      # close | whole_candle
+  max_incomplete_days_in_window: 5 # more short/incomplete D1 in the SMA window -> trend NONE
+
+entry:
+  # Owner 2026-11-30: if the trading day opens beyond the previous day's high (low), that day's
+  # BUY (SELL) breakout is skipped.
+  skip_gap_breakouts: true
+  rearm: once_per_day              # once_per_day | after_close_inside
+  max_rearms: 1                    # used only with after_close_inside
+  entry_max_delay_minutes: 10      # entry M5 bar must open within this time after the M15 close
+  last_signal_ny: "15:30"          # no new signal after this NY time of the trading day
+
+exit:
+  atr_period: 14                   # Wilder ATR on completed M15 candles
+  atr_warmup_bars: 100             # completed M15 candles needed before the ATR is trusted
+  stop_atr_mult: 2.0               # stop = entry -/+ 2.0 x ATR(M15). Never tightened to fit an account.
+  target_r: 2.0                    # take-profit = entry +/- 2R
+  breakeven_enabled: true
+  breakeven_at_r: 1.0              # stop -> entry once +1R is reached (applies from the next M5 bar)
+  trailing_enabled: false
+  trail_start_r: 1.0
+  trail_atr_mult: 2.0
+  max_holding_hours: 8.0
+  force_close_ny: "16:45"          # close before the 17:00 NY rollover (spread spike, swap)
+
+signal:
+  expiry_minutes: 15               # manual approval window
+  max_chase_r: 0.3                 # expires early if price runs this far past entry before approval
+  expire_on_stop_touch: true
+
+guards:
+  spread_floor: 0.08               # owner's broker spread; data spreads below this are raised to it
+  max_spread: 0.40                 # price units (USD)
+  max_spread_pct_of_stop: 10.0     # spread must be <= this % of the stop distance
+  max_data_age_minutes: 10         # live only: newest closed M5 must be this recent while market is open
+
+# Optional filters: all OFF in the baseline. Each is to be tested on its own in the unified backtest
+# with the value below fixed in advance (no tuning).
+filters:
+  atr_band:
+    enabled: false
+    lookback_days: 20
+    min_pct: 20                    # skip if ATR percentile is below this (dead market)
+    max_pct: 90                    # skip if above this (chaotic market)
+  min_breakout_distance:
+    enabled: false
+    atr_mult: 0.10                 # close must be beyond the level by >= 0.10 x ATR
+  false_breakout:
+    enabled: false
+    mode: two_closes               # two_closes | strong_close
+    strong_close_fraction: 0.30    # strong_close: close in the outer 30% of the candle range
+  news:
+    enabled: false
+    calendar_file: data/news/calendar.csv
+    currencies: [USD]
+    impact: [High]
+    before_minutes: 30
+    after_minutes: 30
+  session:
+    enabled: false
+    windows_utc: ["07:00-20:00"]   # signals only inside these UTC windows
+
+risk:
+  # Risk amounts are the SHARED account rules (owner 2026-11-30) in engine.yaml -> risk:
+  # 0.5% per trade, 1% combined open risk across all strategies (shared ledger data/open_risk.json),
+  # $500 fallback account, UNSIZABLE / BLOCKED_OPEN_RISK kept as paper signals. Not duplicated here.
+  manual_approval_required: true  # cannot be switched off
+
+store:
+  path: data/orion/signals.sqlite

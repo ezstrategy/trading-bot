@@ -341,7 +341,6 @@ code); negligible.
 - Not run. No optimisation until all four strategies are integrated (owner). Missing history (for
   example 2015-2019 on the PC) is to be reported in the data section of the report, not filled in.
 
-
 ## EXP-022 result (2026-12-01, commit 4e0e980, run once on MT5 XAUUSD 2015-01-02 to 2026-11-27)
 - **Run**: `breakout-backtest --profile my_broker` (full options), owner's PC, stored M5 bars
   (835,394 candles, 3,072 D1 built from M5, 1 incomplete; no month short of data; quality issues reported,
@@ -369,3 +368,52 @@ code); negligible.
   walk-forward, but 60 trades and no drift benchmark). 20-day channel **B. RESEARCH REQUIRED**, weak: no
   edge before 2023, so its result rests on the recent trend. Neither is validated for paper trading yet.
   No optimisation done (owner: only after all four strategies are integrated).
+
+## EXP-023 (2026-11-30): Strategy 1 "Orion-inspired" breakout, registered (NOT tested)
+- **Source**: owner brief "Build Strategy 1: Orion-Inspired XAUUSD Trading Strategy" (2026-11-30) and
+  the owner's approval of the spec the same day (SMA200 test on the completed D1 close; skip a day's
+  breakout when the day opens beyond the previous day's high/low; all other proposed defaults kept).
+  Independent implementation; not a copy of any commercial EA.
+- **Hypothesis (to be tested later, not now)**: when the previous completed D1 close is above (below)
+  its SMA200, the first completed M15 close above the previous day's high (below its low) is followed
+  by enough continuation that a 2 x M15-ATR stop / 2R target trade has positive expectancy after costs.
+- **Rules (fixed, version 1.0.0, rule hash in every signal)**: docs/ORION_STRATEGY.md. Optional
+  filters (ATR band, minimum distance, false-breakout, news, session) are OFF in the baseline and are to
+  be tested one at a time with their pre-set values.
+- **Status**: code + tests only. No historical run, no optimisation, no performance claim. The owner
+  plans one unified backtest after all four strategies exist; it must follow the rulebook (dev /
+  validation / untouched OOS, walk-forward, costs) and report 2015-2019 coverage gaps rather than
+  invent results. Prior project evidence relevant to the hypothesis: EXP-016 (previous-day levels,
+  volatility and news filters did not improve the London breakout); EXP-014 (H4 regime did not change
+  M5 behaviour).
+- **Known before any run**: on the $500 account at 0.5% risk ($2.50) a 2 x ATR(M15) stop on gold is
+  usually wider than $2.50 even at 0.01 lot, so most signals will be UNSIZABLE (kept as paper signals;
+  paper and executable-account results are reported separately).
+
+## 2026-12-01: EXP-023 run plan (written before the run)
+- **Owner ask (2026-12-01)**: run the Orion baseline on real data now, rules unchanged; 2023+ is the
+  main result, full history secondary; pre-2023 losses acceptable if recent results are good.
+- **Run**: `python -m quant_engine orion-backtest` once, on the owner's stored MT5 XAUUSD M5 history,
+  orion 1.0.0 exactly as in `config/orion.yaml` (every optional filter off). Costs: each candle's MT5
+  spread (floor $0.08) inside the fills, 2-point slippage per fill (GUESS), commission 0, no swap (all
+  trades close before 17:00 NY). Windows: 2023+ (main), full history, 2015-2019, 2020-2022.
+- **Rulebook caveat, said now**: this is one fixed-rule pass with no fitting, so it is a screening
+  result, not a validation. 2023+ is the window the owner chose after seeing other strategies' 2023+
+  results, so it is not an untouched out-of-sample test; forward paper signals remain the clean test.
+
+## EXP-023 result (2026-12-01, commit dc18c44, run once on MT5 XAUUSD M5 2015-01-02 to 2026-11-27)
+- Rule hash 92b938b1b615 (repo config, SMA200). Data quality issues reported, not patched (spike 151,
+  gap 6, missing 200; 3,925 incomplete M15 not used). Rejected setups: counter_trend 1130, duplicate 986,
+  spread_vs_stop 196, sma_data_insufficient 155, gap_open 62, prev_day_missing 15, spread_wide 15,
+  after_cutoff 13, incomplete_data 1.
+- **2023+ (main)**: 461 trades, win 33.2%, PF 1.22, +0.096 R/trade, +44.5 R, max DD 14.5 R (7.1% at
+  0.5%), losing streak 15, t 1.72 (not significant at 5%). BUY 407 tr +0.092 R; SELL 54 tr +0.131 R.
+  Years: 2023 +11.9 R, 2024 -5.4 R, 2025 +20.6 R, 2026 +17.3 R. Asia 251 tr +0.173 R; London 69 tr
+  -0.041 R; overlap 107 tr -0.045 R; New York 34 tr +0.256 R.
+- **Full history**: 1045 trades, PF 1.07, +0.033 R/trade, max DD 34.3 R (16.3%), t 0.92.
+  2015-2019: 256 tr PF 0.91, -0.041 R. 2020-2022: 328 tr PF 1.00, +0.002 R.
+- **$500 account (shared rules)**: 98% of 2023+ signals UNSIZABLE; 9 executable trades, end $500.09.
+- **Class: REJECTED as specified** (fails screening in every window: PF <= 1.3; DD >= 10% outside
+  2023+). The 2023+ gain is positive but not statistically significant and is ~0 over 2015-2022.
+  No rule was changed after the run. Any variant (e.g. Asia-only) would be a new hypothesis tested on
+  data already seen, so it needs forward paper signals, not more backtests on this history.
