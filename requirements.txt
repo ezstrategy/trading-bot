@@ -12,5 +12,4 @@ streamlit>=1.48
 plotly>=5.20
 fastapi>=0.110
 uvicorn>=0.29
-markdown>=3.5                  # webapp renders research reports
 Markdown>=3.5
