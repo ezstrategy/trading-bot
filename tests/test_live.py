@@ -33,6 +33,17 @@ def test_lot_size_rounds_down_to_step_and_flags_min_lot():
     assert tiny.lots == 0.01 and "minimum lot" in tiny.note
 
 
+def test_lot_size_natural_stop_costs_and_skip():
+    # $500 at 2% = $10. Stop $8 + $0.06 costs per oz -> $806 per lot -> 0.01 lot ($8.06)
+    s = lot_size(500, 2.0, 2400.0, 2392.0, 100, 0.01, 0.01, cost_per_unit=0.06, skip_if_over=True)
+    assert s.lots == 0.01 and s.risk_money == pytest.approx(8.06) and not s.skipped
+    # stop $12: 0.01 lot loses $12.06 > $10 -> skipped, never resized
+    w = lot_size(500, 2.0, 2400.0, 2388.0, 100, 0.01, 0.01, cost_per_unit=0.06, skip_if_over=True)
+    assert w.skipped and w.lots == 0 and "2.41%" in w.note
+    c = lot_size(500, 2.0, 2400.0, 2392.0, 100, 0.01, 0.01, commission_per_lot=300, skip_if_over=True)
+    assert c.skipped    # commission counted: $8 + $3 per 0.01 lot > $10
+
+
 # ------------------------------------------------------------------- telegram
 def test_telegram_sends_html_with_reply_and_never_needs_hardcoded_token(monkeypatch):
     calls = []
@@ -103,16 +114,17 @@ def replay_bars():
     return synthetic_bars(days=45, seed=6)
 
 
-def _engine(tmp_path, bars, start, news=False, notifier=None, mode="v1"):
+def _engine(tmp_path, bars, start, news=False, notifier=None, mode="v1", balance=10_000.0):
     cfg = load_config("config", load_env_file=False)
     cfg.engine.live.state_dir = str(tmp_path / "signals")
+    cfg.engine.risk.open_risk_file = str(tmp_path / "open_risk.json")
     cfg.engine.live.lookback_days = {"M5": 12, "M15": 12, "H1": 28, "H4": 28}
     cfg.strategy.news.enabled = news
     cfg.strategy.mode = mode
     cfg.strategy.news.calendar_file = str(tmp_path / "cal.csv")
     clk = Clock(start)
     rec = notifier or Recorder()
-    eng = SignalEngine(cfg, ReplayCollector(bars, clk), SYMBOL, rec, now=clk, balance=lambda: 10_000.0,
+    eng = SignalEngine(cfg, ReplayCollector(bars, clk), SYMBOL, rec, now=clk, balance=lambda: balance,
                        news_fetch=lambda url: "[]")
     return eng, clk, rec
 
@@ -130,7 +142,8 @@ def test_live_signal_then_followups_as_replies(tmp_path, replay_bars):
     res = _step(eng, clk, 12)
     assert sum(1 for r in res if r["new_signal"]) == 1
     texts = [t for t, _ in rec.sent]
-    assert "SELL LIMIT" in texts[0] and "0.16 lot" in texts[0] and "no trade was placed" in texts[0]
+    # 0.5% of $10,000 at the stop, spread floor + slippage included (owner 2026-11-30)
+    assert "SELL LIMIT" in texts[0] and "0.15 lot (0.5% risk)" in texts[0] and "no trade was placed" in texts[0]
     assert texts[1:] == ["✅ Filled at 2,382.78", "❌ Stopped out (−1R)"]
     assert all(reply == 1 for _, reply in rec.sent[1:])              # follow-ups reply to the signal
     st = EngineState(tmp_path / "signals")                             # persisted
@@ -196,3 +209,29 @@ def test_cli_run_once_dry_run_and_news(config_dir, tmp_path, monkeypatch, capsys
     assert "CPI m/m" in capsys.readouterr().out
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     assert cli.run(base + ["telegram-test"]) == 1
+
+
+def test_unsizable_signal_is_sent_as_paper_and_never_opens_risk(tmp_path, replay_bars):
+    """Owner 2026-11-30: on $500 at 0.5% the minimum lot is too big -> PAPER ONLY signal, stop unchanged."""
+    from quant_engine.live.risk import OpenRiskBook
+    eng, clk, rec = _engine(tmp_path, replay_bars, "2026-06-29 13:52", balance=500.0)
+    res = _step(eng, clk, 12)
+    assert sum(1 for r in res if r["new_signal"]) == 1
+    text = rec.sent[0][0]
+    assert "PAPER ONLY" in text and "UNSIZABLE" in text and "SELL LIMIT" in text
+    (sent,) = EngineState(tmp_path / "signals").signals.values()
+    assert sent.sizing == "UNSIZABLE" and sent.lots == 0
+    assert OpenRiskBook(tmp_path / "open_risk.json").total() == 0
+
+
+def test_executable_signal_holds_open_risk_until_closed(tmp_path, replay_bars):
+    from quant_engine.live.risk import OpenRiskBook
+    eng, clk, rec = _engine(tmp_path, replay_bars, "2026-06-29 13:52")
+    seen = []
+    for _ in range(12):
+        r = _step(eng, clk, 1)[0]
+        seen.append(OpenRiskBook(tmp_path / "open_risk.json").total())
+        if r["new_signal"]:
+            assert 0 < seen[-1] <= 50.0 + 1e-9             # 0.5% of $10,000 at most, held while open
+    assert max(seen) > 0                                   # the signal is stopped out later
+    assert OpenRiskBook(tmp_path / "open_risk.json").total() == 0

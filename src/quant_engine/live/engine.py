@@ -31,7 +31,8 @@ from ..notify.telegram import Notifier
 from ..strategy.backtest import Backtester
 from ..strategy.lifecycle import simulate
 from ..timeframes import Timeframe
-from .sizing import lot_size
+from .risk import OpenRiskBook, size_signal
+from .sizing import lot_size  # noqa: F401  (kept for callers that size without the account rules)
 from .state import CLOSED, OPEN, PENDING, EngineState, SentSignal
 
 log = get_logger(__name__)
@@ -50,6 +51,7 @@ class SignalEngine:
         self.now = now or (lambda: pd.Timestamp.now(tz="UTC"))
         self.news_fetch = news_fetch
         self.state = EngineState(self.live.state_dir)
+        self.book = OpenRiskBook(cfg.engine.risk.open_risk_file)     # shared by all strategies
         self.calendar = NewsCalendar(load_calendar(cfg.strategy.news.calendar_file), cfg.strategy.news)
 
     # ------------------------------------------------------------ helpers
@@ -96,6 +98,9 @@ class SignalEngine:
 
     def _on_new_candle(self, bars, last_close, now, out) -> None:
         cfg = self.cfg.strategy
+        if cfg.mode == "london":
+            self._london(bars, last_close, now, out)
+            return
         features = MarketFeatures(bars, cfg, self.symbol.point or 0.01)
         bt = Backtester(features, cfg, self.calendar if cfg.news.enabled else None)
         bt.run()
@@ -123,27 +128,155 @@ class SignalEngine:
                 self.state.log("logged", f"{sig.side} {sig.grade}: skipped, a signal is still open", now,
                                sig.time.isoformat(), sent=False)
                 continue
-            out["new_signal"] = self._publish(sig)
+            key = self._publish(sig, now)
+            if key:
+                out["new_signal"] = key
 
-    def _publish(self, sig) -> str:
+    def _publish(self, sig, now: pd.Timestamp | None = None) -> str | None:
         bal = self.balance() or self.live.balance_fallback
-        size = lot_size(bal, self.cfg.engine.risk.per_trade_pct, sig.entry, sig.stop_loss,
-                        self.symbol.contract_size or 100.0, self.symbol.volume_min or 0.01,
-                        self.symbol.volume_step or 0.01)
-        text = msg.signal_text(sig, self.symbol.name, size.lots, self.cfg.engine.risk.per_trade_pct,
-                               self._digits(), self.cfg.strategy.entry.expiry_candles * 5, size.note)
+        risk = self.cfg.engine.risk
+        costs, point = self.cfg.strategy.research.costs, self.symbol.point or 0.01
+        # costs not inside entry / stop: spread floor + slippage on both fills
+        cost_per_unit = (costs.min_spread_points + 2 * costs.slippage_points) * point
+        dec = size_signal(bal, sig.entry, sig.stop_loss, per_trade_pct=risk.per_trade_pct,
+                          max_open_risk_pct=risk.max_open_risk_pct, open_risk_money=self.book.total(),
+                          contract_size=self.symbol.contract_size or 100.0,
+                          volume_min=self.symbol.volume_min or 0.01, volume_step=self.symbol.volume_step or 0.01,
+                          cost_per_unit=cost_per_unit, commission_per_lot=costs.commission_per_lot)
+        # UNSIZABLE / BLOCKED signals are still sent and followed, marked PAPER ONLY (owner 2026-11-30)
+        text = msg.signal_text(sig, self.symbol.name, dec.lots, risk.per_trade_pct, self._digits(),
+                               self.cfg.strategy.entry.expiry_candles * 5, dec.note, paper=dec.paper)
         mid = self._send("signal", text, sig.time.isoformat())
-        sent = SentSignal(sig, mid, size.lots, size.note)
+        sent = SentSignal(sig, mid, dec.lots, dec.note, sizing=dec.status)
+        if dec.executable:
+            self.book.add(sig.strategy or "engine", sent.key, dec.risk_money)
         self.state.signals[sent.key] = sent
         log.info("signal_sent", extra={"signal_time": str(sig.time), "side": sig.side, "grade": sig.grade,
-                                       "score": sig.score, "entry": sig.entry, "lots": size.lots})
+                                       "score": sig.score, "entry": sig.entry, "lots": dec.lots,
+                                       "sizing": dec.status, "open_risk": self.book.total()})
         return sent.key
+
+    # ---------------------------------------------------------- london mode
+    def _size(self, entry: float, stop: float, open_risk: float | None = None):
+        """Account rules of 2026-11-30 (live/risk.py): 0.5% per trade, 1% combined open risk across all
+        strategies, UNSIZABLE / BLOCKED -> paper. The stop is the strategy's own and is never changed."""
+        bal = self.balance() or self.live.balance_fallback
+        risk = self.cfg.engine.risk
+        costs, point = self.cfg.strategy.research.costs, self.symbol.point or 0.01
+        cost_per_unit = (costs.min_spread_points + 2 * costs.slippage_points) * point
+        return size_signal(bal, entry, stop, per_trade_pct=risk.per_trade_pct,
+                           max_open_risk_pct=risk.max_open_risk_pct,
+                           open_risk_money=self.book.total() if open_risk is None else open_risk,
+                           contract_size=self.symbol.contract_size or 100.0,
+                           volume_min=self.symbol.volume_min or 0.01, volume_step=self.symbol.volume_step or 0.01,
+                           cost_per_unit=cost_per_unit, commission_per_lot=costs.commission_per_lot)
+
+    def _london(self, bars, last_close, now, out) -> None:
+        """London breakout: setup at 01:00 NY, then follow-ups replayed from the closed candles."""
+        from ..strategy import london as lb
+        strat = self.cfg.strategy
+        sp = strat.research.costs.min_spread_points * (self.symbol.point or 0.01)
+        known = lb.days_known_at(bars[Timeframe.M5], bars[Timeframe.H4], strat, sp, last_close)
+        days = {d.setup_time.isoformat(): d for d in known if d.setup_time}
+        # follow-ups for setups already sent
+        for sent in self.state.active():
+            if sent.signal.strategy != "london":
+                continue
+            d = days.get(sent.key)
+            if d is None:
+                sent.status, sent.outcome = CLOSED, "history no longer available"
+                self.book.close("london", sent.key)
+                continue
+            out["followups"] += self._london_follow(sent, d)
+        if not known or known[-1].setup_time is None:      # today's Asian range is still forming
+            return
+        d = known[-1]
+        key = d.setup_time.isoformat()
+        if key in self.state.signals or not any(e.kind == lb.SETUP for e in d.events):
+            return
+        if d.side or d.finished:      # engine was not running when the setup formed: never send late
+            self.state.log("logged", f"London setup {d.setup_time:%Y-%m-%d} missed (already "
+                           f"{'triggered' if d.side else 'over'} when the engine saw it)", now, key, sent=False)
+            self.state.signals[key] = SentSignal(self._london_signal(d, sp), None, 0.0, status=CLOSED,
+                                                 outcome="missed (engine offline at setup)")
+            return
+        # owner 2026-11-30: never skip for size. Each side is EXECUTABLE (lots) or PAPER (UNSIZABLE /
+        # BLOCKED_OPEN_RISK); only one side can fill (one cancels the other), so the setup reserves the
+        # larger executable side's risk in the shared open-risk book until it ends.
+        sides, paper = {}, {}
+        for s_, lvl in d.levels.items():
+            dec = self._size(lvl.entry, lvl.stop)
+            if dec.executable:
+                sides[s_] = (dec.lots, dec.note, dec.risk_money)
+            else:
+                paper[s_] = (dec.status, dec.note)
+        sig = self._london_signal(d, sp)
+        text = msg.london_setup_text(d, self.symbol.name, {k: v[:2] for k, v in sides.items()},
+                                     {k: v[1] for k, v in paper.items()}, self.cfg.engine.risk.per_trade_pct,
+                                     self._digits(), strat.london.is_tested_version())
+        mid = self._send("signal", text, key)
+        status = "EXECUTABLE" if sides else (paper[max(paper)][0] if paper else "UNSIZABLE")
+        first = (sides[max(sides)] if len(sides) == 1 else sides.get(1, next(iter(sides.values())))) if sides \
+            else (0.0, "; ".join(v[1] for v in paper.values()), 0.0)
+        sent = SentSignal(sig, mid, first[0], first[1], events_sent=1, sizing=status,
+                          extra={"lots": {str(k): v[0] for k, v in sides.items()},
+                                 "risk": {str(k): v[2] for k, v in sides.items()},
+                                 "paper_sides": {str(k): v[0] for k, v in paper.items()}})
+        if sides:
+            self.book.add("london", key, max(v[2] for v in sides.values()))
+        self.state.signals[key] = sent
+        out["new_signal"] = key
+        log.info("signal_sent", extra={"signal_time": key, "mode": "london", "sizing": status,
+                                       "executable_sides": sorted(sides), "paper_sides": sorted(paper),
+                                       "open_risk": self.book.total()})
+
+    def _london_signal(self, d, sp: float):
+        """A :class:`Signal` record of the setup (direction 0 = both sides) for state and the dashboard."""
+        from ..strategy.entry import Signal
+        lv = d.levels.get(d.side) or d.levels.get(1) or d.levels.get(-1)
+        direction = d.side or (lv.side if len(d.levels) == 1 else 0)
+        reasons = [f"Asian range {d.range_low:.2f}-{d.range_high:.2f}", f"H4 trend {d.trend}"]
+        return Signal(d.setup_time, 0, direction, lv.entry, lv.stop, lv.target, lv.target, None, 0, "LB", 0,
+                      float("nan"), "london", sp, reasons=reasons, strategy="london", close_by=d.close_time)
+
+    def _london_follow(self, sent: SentSignal, d) -> int:
+        from ..strategy import london as lb
+        new = d.events[sent.events_sent:]
+        for ev in new:
+            if ev.kind == lb.TRIGGERED:
+                s = sent.signal
+                s.direction, s.entry, s.stop_loss, s.tp1 = d.side, d.entry, d.initial_stop, d.target
+                s.tp2 = d.target
+                lots = sent.extra.get("lots", {}).get(str(d.side))
+                if lots is None:      # the side that fired is a paper side: keep following it as paper
+                    sent.lots, sent.sizing = 0.0, sent.extra.get("paper_sides", {}).get(str(d.side), "UNSIZABLE")
+                    self.book.close("london", sent.key)
+                    self._send("logged", f"📝 {s.side} broke out on a PAPER side (not tradable on this account, "
+                               f"stop unchanged). Following it as a paper signal.", sent.key,
+                               reply_to=sent.message_id)
+                else:
+                    sent.lots, sent.sizing = lots, "EXECUTABLE"
+                    self.book.update("london", sent.key, sent.extra.get("risk", {}).get(str(d.side), 0.0))
+            self._send(ev.kind, msg.london_event_text(ev, d, self._digits()), sent.key, reply_to=sent.message_id)
+        sent.events_sent = len(d.events)
+        if d.finished:
+            last = d.events[-1]
+            sent.status = CLOSED
+            sent.outcome = {lb.TARGET: "target", lb.STOP: "stop loss", lb.BE_STOP: "breakeven",
+                            lb.SESSION_CLOSE: "closed 16:00 NY", lb.CANCELLED: "cancelled",
+                            lb.NO_SETUP: "no setup"}.get(last.kind, last.kind)
+            sent.r = None if d.r is None else round(d.r, 4)
+            self.book.close("london", sent.key)
+        else:
+            sent.status = OPEN if d.side else PENDING
+        return len(new)
 
     def _follow(self, sent: SentSignal, t, h, l, c) -> int:
         s = sent.signal
         idx = t.get_indexer([s.time - Timeframe.M5.delta])[0]
         if idx < 0:
             sent.status, sent.outcome = CLOSED, "history no longer available"
+            self.book.close(s.strategy or "engine", sent.key)
             return 0
         res = simulate(s, t, h, l, c, self.cfg.strategy, idx)
         new = res.events[sent.events_sent:]
@@ -153,6 +286,7 @@ class SignalEngine:
         sent.status = OPEN if res.filled and res.is_open else PENDING if res.is_open else CLOSED
         if not res.is_open:
             sent.outcome, sent.r = res.outcome, round(res.r, 4)
+            self.book.close(s.strategy or "engine", sent.key)
         return len(new)
 
     def _news_alerts(self, now: pd.Timestamp) -> int:

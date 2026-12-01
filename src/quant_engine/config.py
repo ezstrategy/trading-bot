@@ -49,6 +49,18 @@ class TimeframesConfig(BaseModel):
 
 class RiskConfig(BaseModel):
     per_trade_pct: float = Field(0.5, gt=0, le=5)
+    # owner 2026-11-30: combined open risk across all strategies never above this (live/risk.py)
+    max_open_risk_pct: float = Field(1.0, gt=0, le=10)
+    open_risk_file: str = "data/open_risk.json"
+    leverage: float = Field(500.0, gt=0)
+    # legacy flag for live.sizing.lot_size callers; live/risk.size_signal marks such signals UNSIZABLE
+    skip_if_min_lot_over: bool = True
+
+    @model_validator(mode="after")
+    def _open_cap_covers_one_trade(self) -> "RiskConfig":
+        if self.max_open_risk_pct < self.per_trade_pct:
+            raise ValueError("risk.max_open_risk_pct must be >= risk.per_trade_pct")
+        return self
 
 
 class LoggingConfig(BaseModel):
@@ -310,6 +322,42 @@ class ModesConfig(BaseModel):
     sideways: SidewaysModeConfig = Field(default_factory=SidewaysModeConfig)
 
 
+class LondonConfig(BaseModel):
+    """London breakout signal mode (strategy/london.py).
+
+    Defaults are the tested rules: EXP-016 original (EXP-015 trend version) with the EXP-020
+    natural stop. Any other value is an UNTESTED strategy and the signal says so.
+    """
+
+    range_start_ny: str = "20:00"        # Asian range, New York time (the evening before)
+    range_end_ny: str = "01:00"
+    close_ny: str = "16:00"              # anything still open is closed at market then
+    buffer_pct: float = Field(0.02, ge=0)    # stop-order distance beyond the range, % of price
+    target_r: float = Field(3.0, gt=0)
+    breakeven_r: float | None = Field(1.0, gt=0)
+    trend_filter: bool = True            # trade only in the H4 trend direction (neutral: both ways)
+    stop_cap_pct: float | None = None    # None = natural stop (other side of the range), never tightened
+    min_range_candles: int = Field(50, ge=1)
+
+    @field_validator("range_start_ny", "range_end_ny", "close_ny")
+    @classmethod
+    def _hhmm(cls, v: str) -> str:
+        hh, mm = (int(x) for x in str(v).split(":"))
+        if not (0 <= hh < 24 and 0 <= mm < 60):
+            raise ValueError("time must be HH:MM")
+        return f"{hh:02d}:{mm:02d}"
+
+    @staticmethod
+    def minutes(v: str) -> int:
+        """'HH:MM' -> minutes after midnight."""
+        hh, mm = (int(x) for x in v.split(":"))
+        return hh * 60 + mm
+
+    def is_tested_version(self) -> bool:
+        """True when every rule equals the version that was tested (EXP-016 + EXP-020)."""
+        return self.model_dump() == LondonConfig().model_dump()
+
+
 class EntryConfig(BaseModel):
     min_score: int = Field(65, ge=0, le=100)
     a_plus_score: int = Field(80, ge=0, le=100)
@@ -339,6 +387,82 @@ class BacktestConfig(BaseModel):
     regime_min_slope_atr: float = Field(0.5, ge=0)
 
 
+class CostsConfig(BaseModel):
+    """Trading costs charged in research backtests (rulebook rule 6)."""
+    min_spread_points: float = Field(8.0, ge=0)        # floor under the historical bar spread (owner: $0.08)
+    commission_per_lot: float = Field(0.0, ge=0)       # USD per lot, round trip (owner: 0, 2026-11-26)
+    contract_size: float = Field(100.0, gt=0)          # XAUUSD: 1 lot = 100 oz
+    slippage_points: float = Field(2.0, ge=0)          # per side on market / stop fills. GUESS
+
+
+class Regime4Config(BaseModel):
+    """Four-state H4 regime (rulebook rule 4). All values in H4 candles / H4 ATR(14)."""
+    ema_period: int = Field(50, ge=5)
+    slope_bars: int = Field(10, ge=2)
+    trend_slope_atr: float = Field(0.5, gt=0)          # EMA rise over slope_bars for a trend. GUESS
+    confirm_bars: int = Field(2, ge=1)                 # trend must hold this many H4 closes in a row
+    flat_slope_atr: float = Field(0.2, ge=0)           # |EMA change| below this = flat. GUESS
+    range_bars: int = Field(30, ge=5)                  # sideways: the last range_bars H4 candles ...
+    range_max_atr: float = Field(8.0, gt=0)            # ... span at most this many ATR. GUESS
+
+
+class ResearchConfig(BaseModel):
+    """Pattern mining (``python -m quant_engine patterns``). Distances are in M5 ATR(14).
+
+    Discovery uses the older ``discover_frac`` of the data; the newer part is held out
+    and only used to check the patterns found (never to find them)."""
+    discover_frac: float = Field(0.6, gt=0.2, lt=0.9)
+    sl_atr: list[float] = Field(default_factory=lambda: [1.0])
+    tp_atr: list[float] = Field(default_factory=lambda: [1.0, 2.0])
+    horizons: list[int] = Field(default_factory=lambda: [12, 36])     # M5 candles (1h, 3h)
+    sweep_lookbacks: list[int] = Field(default_factory=lambda: [24, 72])   # M5 candles (2h, 6h)
+    impulse_body_atr: float = Field(1.5, gt=0)
+    impulse_body_ratio: float = Field(0.6, gt=0, le=1)
+    move_bars: int = Field(12, ge=2)
+    move_atr: float = Field(3.0, gt=0)
+    range_bars: int = Field(48, ge=6)
+    range_min_atr: float = Field(3.0, gt=0)
+    range_max_atr: float = Field(10.0, gt=0)
+    range_edge: float = Field(0.1, gt=0, lt=0.5)
+    min_trades_discover: int = Field(30, ge=5)
+    min_trades_validate: int = Field(15, ge=3)
+    fdr_q: float = Field(0.10, gt=0, lt=1)
+    min_avg_r: float = Field(0.05, ge=0)
+    min_stable_thirds: int = Field(2, ge=0, le=3)
+    validate_p: float = Field(0.05, gt=0, lt=1)
+    max_patterns: int = Field(20, ge=1)
+    use_verdicts: list[str] = Field(default_factory=lambda: ["confirmed"])
+    patterns_file: str = "reports/patterns_latest.json"
+    fixed_spread_points: float | None = Field(None, ge=0)   # one spread for every year (None = bar spreads)
+    round_steps: list[float] = Field(default_factory=lambda: [50.0, 100.0])  # round-number levels in USD
+    level_days: list[int] = Field(default_factory=lambda: [5, 20])          # multi-day highs/lows (S/R)
+    pin_wick_ratio: float = Field(0.6, gt=0, lt=1)
+    pin_min_atr: float = Field(1.0, gt=0)
+    level_touch_atr: float = Field(0.25, ge=0)
+    news_times_ny: list[str] = Field(default_factory=lambda: ["08:30", "10:00", "14:00"])
+    news_spike_atr: float = Field(2.5, gt=0)
+    timeframes: dict[str, dict] = Field(default_factory=dict)   # overrides per entry timeframe (H1, H4)
+    only_families: list[str] | None = None   # test only these idea families (None = all)
+    exit_units: Literal["atr", "usd"] = "atr"   # usd: sl_atr / tp_atr are dollar distances
+    costs: CostsConfig = Field(default_factory=CostsConfig)
+    regime4: Regime4Config = Field(default_factory=Regime4Config)
+    bigmoves: dict = Field(default_factory=lambda: {
+        "pip_usd": 0.10, "move_pips": [30, 50], "window_bars": 6,
+        "target_pips": [30, 50], "stop_pips": [20, 30, 50]})
+
+    def for_timeframe(self, tf: str) -> "ResearchConfig":
+        """These settings with the overrides for entry timeframe ``tf`` (e.g. H1) applied."""
+        extra = self.timeframes.get(str(tf).upper(), {})
+        return ResearchConfig(**{**self.model_dump(), **extra}) if extra else self
+
+    @field_validator("sl_atr", "tp_atr", "horizons", "sweep_lookbacks", "round_steps", "level_days")
+    @classmethod
+    def _non_empty(cls, v: list) -> list:
+        if not v or any(x <= 0 for x in v):
+            raise ValueError("must be a non-empty list of positive numbers")
+        return v
+
+
 class StrategyConfig(BaseModel):
     atr_period: int = Field(14, ge=1)
     swings: dict[Timeframe, int] = Field(default_factory=lambda: {
@@ -349,11 +473,13 @@ class StrategyConfig(BaseModel):
     liquidity: LiquidityConfig = Field(default_factory=LiquidityConfig)
     sessions: SessionsConfig = Field(default_factory=SessionsConfig)
     volatility: VolatilityConfig = Field(default_factory=VolatilityConfig)
-    mode: Literal["regime", "v1", "bullish", "bearish", "sideways"] = "regime"
+    mode: Literal["london", "regime", "v1", "bullish", "bearish", "sideways", "patterns"] = "regime"
+    london: LondonConfig = Field(default_factory=LondonConfig)
     news: NewsConfig = Field(default_factory=NewsConfig)
     modes: ModesConfig = Field(default_factory=ModesConfig)
     entry: EntryConfig = Field(default_factory=EntryConfig)
     backtest: BacktestConfig = Field(default_factory=BacktestConfig)
+    research: ResearchConfig = Field(default_factory=ResearchConfig)
 
     @field_validator("swings", mode="before")
     @classmethod

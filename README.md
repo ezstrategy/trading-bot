@@ -54,13 +54,27 @@ signals (Phase 3 and later).
 
 ## Dashboard
 
-A simple local web page to operate the engine (signals only, it cannot trade):
+A local web app with a glass-style design (signals only, it cannot trade):
 
 ```powershell
+pip install -r requirements.txt         # once: adds fastapi, uvicorn, Markdown
 python -m quant_engine dashboard        # or double-click start_dashboard.bat
+python -m quant_engine dashboard --classic   # the old Streamlit page, if you need it
 ```
 
-It opens at http://localhost:8501 (only reachable from your own PC) and gives you:
+It opens at http://localhost:8501 (only reachable from your own PC). Pages: **Market**, **Signals**,
+**Backtest**, **News**, **Research**, **Data** and **Settings**; on a phone-sized window the side menu
+becomes a bottom tab bar. How it is built (`src/quant_engine/webapp/`):
+
+* `api.py` + `routes/*.py`: a FastAPI JSON API (one module per page) that calls the same read-only
+  functions as before (`dashboard/services.py`, `dashboard/chart.py`). API reference at `/api/docs`.
+* `static/`: plain HTML, CSS and JavaScript modules, no build step. `css/glass.css` holds the theme
+  tokens; `js/ui.js` the shared cards, tables and charts; `js/pages/*.js` one file per page.
+  To add a page: add `routes/<name>.py` (list it in `routes/__init__.py`) and `js/pages/<name>.js`
+  (list it in `js/app.js`).
+* Charts use the Plotly.js that ships with the `plotly` Python package, so no CDN is needed.
+
+It gives you:
 
 * **Check MT5 connection**: broker symbol, server-time offset, last tick in UTC.
 * **Download history**: pick days and timeframes; the download resumes where it stopped.
@@ -111,7 +125,53 @@ Test them: `python -m quant_engine backtest --mode compare` runs every mode in e
 (`comparison.md`), so you can check each one really does best in its own market. Settings: `modes:` in
 `config/strategy.yaml`. `mode: v1` switches back to the original sweep-reversal model.
 
+## Pattern research (`src/quant_engine/research/`)
+
+Looks for repeatable gold moves in each H4 market type (bullish / bearish / neutral)
+instead of hand-written rules. Double-click **find_patterns.bat** (MT5 open), or:
+
+```
+python -m quant_engine download --days 365
+python -m quant_engine patterns --source mt5      # report in reports/patterns_mt5_<time>/report.md
+```
+
+- Candidates: time of day, liquidity sweeps of the last 2 h / 6 h / previous day, closed
+  breakouts, impulse candles, big 1-hour moves and range-edge touches, each x market type x
+  session x BUY/SELL x exit rule (stop, target and time limit in M5 ATR). Settings: `research:`
+  in `config/strategy.yaml`.
+- Also: round-number levels ($50 / $100 handles) rejected or broken, 5-day and 20-day highs/lows
+  (major support / resistance) swept or broken, pin bars at those levels, and big candles at US
+  release times (08:30 / 10:00 / 14:00 New York, NFP Fridays). One fixed spread (20 points) is
+  charged in every year by default. The report shows, per idea family, how many candidates looked
+  significant versus what luck alone would give.
+- Found on the older 60% of the history only, with a Benjamini-Hochberg false-discovery
+  filter across all candidates, a minimum edge after spread and a stability check.
+- Checked on the newer 40% it never saw: `confirmed`, `held up (not proven)`, `failed`.
+  All discovery survivors also run through the normal backtester on that unseen period.
+- Swing version: `patterns --timeframe H1` or `--timeframe H4` finds the same ideas on H1/H4
+  candles with bigger stops and targets (H1/H4 ATR) and holds up to 1-3 days (`research.timeframes`).
+  Signals are still sent on the M5 candle that closes with the H1/H4 candle.
+- Surviving patterns are saved to `reports/patterns_latest.json`; `strategy.mode: patterns`
+  (or `backtest --mode patterns`) signals from the `confirmed` ones. Signals only.
+
 ## Phases 4-6: live signals, Telegram, news filter
+
+**Live mode since 2026-11-27: `strategy.mode: london`** (owner's choice; the only strategy that held
+up in research, still RESEARCH REQUIRED, so treat its signals as paper signals). `strategy/london.py`:
+
+* At 01:00 New York (10:30 / 11:30 IST) the Asian range (20:00-01:00 NY) is final and one **setup**
+  message is sent: buy stop above the range and/or sell stop below it (H4 trend side only; neutral H4
+  = both, one cancels the other), stop at the other side of the range (natural stop, never tightened),
+  target 3R, breakeven at +1R, close at 16:00 NY. Lots for at most 2% risk with costs; a side whose
+  0.01 lot would risk more is skipped and reported.
+* Follow-ups as replies: triggered, breakeven, target, stop, 16:00 close, or cancelled (wrong side
+  broke first / no breakout). A setup is never sent late: if the engine starts after the breakout,
+  the day is logged as missed.
+* The live code is also the backtest (`backtest --mode london`), and `tests/test_london.py` checks
+  it gives exactly the research trades (EXP-016 / EXP-020) and never changes a past event.
+* The rules live in `config/strategy.yaml` (`london:`); they are the tested values. Changing one
+  makes it an untested strategy and every setup message says so. `mode: regime` brings back the
+  three-mode engine below.
 
 ```powershell
 python -m quant_engine telegram-test     # checks TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID from .env
