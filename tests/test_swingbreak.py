@@ -534,3 +534,12 @@ def test_service_uses_shared_open_risk_book_across_strategies(tmp_path, cfg, spe
     clock["now"] = sig_t + pd.Timedelta(minutes=16)
     svc.cycle()
     assert OpenRiskBook(tmp_path / "part.json").total() == pytest.approx(80.0)
+
+
+def test_unfinished_last_year_is_not_reported_missing(cfg, spec):
+    from quant_engine.swingbreak.backtest import yearly_coverage
+    times = slots(1500, pd.Timestamp("2020-01-06", tz="UTC"))
+    m30 = m30_of(m5_from_m30(random_walk(1500, seed=5), times))
+    end = times[-1] + M30
+    assert yearly_coverage(m30, 2020, 2020, end)["2020"] > 90
+    assert yearly_coverage(m30, 2020, 2020)["2020"] < 90          # whole calendar year: mostly empty

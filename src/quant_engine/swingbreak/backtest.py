@@ -115,7 +115,7 @@ def buy_and_hold(m30: pd.DataFrame) -> dict:
     first = float(m30["open"].iat[0])
     peak = np.maximum.accumulate(np.r_[first, c])[1:]
     return {"first_open": round(first, 2), "last_close": round(float(c[-1]), 2),
-            "return_pct": round(100 * (c[-1] / first - 1), 2),
+            "return_pct": round(float(100 * (c[-1] / first - 1)), 2),
             "max_drawdown_pct": round(float(100 * ((peak - c) / peak).max()), 2)}
 
 
@@ -177,11 +177,15 @@ def coverage(m30: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> dict:
             "last_bar": None if last is None else last.isoformat()}
 
 
-def yearly_coverage(m30: pd.DataFrame, first_year: int, last_year: int) -> dict:
+def yearly_coverage(m30: pd.DataFrame, first_year: int, last_year: int, data_end: pd.Timestamp | None = None) -> dict:
+    """% coverage per calendar year; the last year is measured only up to ``data_end`` (the data's end),
+    so an unfinished year is not reported as missing just because it has not ended yet."""
     out = {}
     for y in range(first_year, last_year + 1):
         s, e = pd.Timestamp(f"{y}-01-01", tz="UTC"), pd.Timestamp(f"{y + 1}-01-01", tz="UTC")
-        out[str(y)] = coverage(m30, s, e)["coverage_pct"]
+        if data_end is not None:
+            e = min(e, pd.Timestamp(data_end))
+        out[str(y)] = coverage(m30, s, e)["coverage_pct"] if e > s else 0.0
     return out
 
 
@@ -245,7 +249,7 @@ def run_backtest(m5: pd.DataFrame, cfg: SwingbreakConfig, spec: InstrumentSpec, 
         "data": {"m5_rows": len(m5), "m30_complete": len(m30), "m30_incomplete_skipped": res.n_incomplete_m30,
                  "first": None if m5.empty else pd.Timestamp(m5["time"].iat[0]).isoformat(),
                  "last": None if m5.empty else pd.Timestamp(m5["time"].iat[-1]).isoformat(),
-                 "yearly_coverage_pct": yearly_coverage(m30, min(first_year, 2015), end_all.year)},
+                 "yearly_coverage_pct": yearly_coverage(m30, min(first_year, 2015), end_all.year, end_all)},
         "swings": {"confirmed": int((swings["status"] == "confirmed").sum()) if len(swings) else 0,
                    "rejected": int((swings["status"] != "confirmed").sum()) if len(swings) else 0},
         "periods": periods,

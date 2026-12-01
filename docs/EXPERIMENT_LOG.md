@@ -354,3 +354,11 @@ with identical exits; paper (0.5% theoretical) and executable $500 account separ
 90% M30 coverage are reported as MISSING DATA. No parameter is changed after seeing the result; no
 optimisation until all four strategies are integrated. Numbered S2 to avoid clashing with the parallel
 strategy threads; renumber on merge if wanted.
+
+## EXP-S2-001 result (2026-12-01, commit 29a5e96, rule hash f3c241e43dc6, run once on MT5 XAUUSD 2015-01-02 to 2026-11-27)
+
+Full output: `docs/SWINGBREAK_EXP-S2-001_RESULT.md`. 2015-2019: 273 trades, PF 0.98, -0.010 R/trade (t -0.13).
+2020+: 639 trades, PF 1.15, +0.072 R/trade (t 1.32), max DD 40.6R. 2023+: 409 trades, PF 1.27, +0.127 R/trade
+(t 1.81), max DD 16.6R. Naive long control with the same exits: -0.057 / +0.018 / +0.039 R/trade. Buy-and-hold
++28% / +140% / +100%. Swap not included. $500 account at 0.5%: 16 trades 2015-2019, none from 2020 (all
+UNSIZABLE). Screening targets not met in any period. Classification: REJECTED (baseline, standalone).
