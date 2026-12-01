@@ -31,6 +31,12 @@ lots, compounding) are always reported separately. London breakout: `python -m q
 --trades <costed trade csv>`.
 
 ## London breakout (owner: reduce from 2% to 0.5% or disable)
+Live signals (`strategy.mode: london`, `SignalEngine._london`): each side of the setup is sized with
+`size_signal`. Executable sides show lots; the others are marked **PAPER ONLY** with the reason. A setup
+with no executable side is still sent and followed as a paper signal (before: skipped). Only one side can
+fill, so the setup reserves the larger executable side's risk in the shared ledger, switches to the side
+that fills (or frees it if a paper side fills) and frees it when the day ends.
+
 Reduced to 0.5% through the shared setting above; it uses the same ledger, so it respects the 1% combined
 limit. Its natural stop (median about $14 since 2023) means 0.01 lot risks about 2.8% of $500, so on a
 $500 account almost every London signal is UNSIZABLE and runs as a paper signal (see the
