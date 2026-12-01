@@ -303,6 +303,9 @@ code); negligible.
   `lb-account --trades reports/lb_natural_mt5_exp020/trades_natural.csv`.
 - 0.01 lot fits 0.5% only when the stop (plus costs) is under $2.50 per oz on $500; at the natural stop's
   median ($14.40 since 2023) the account would need about $2,900, and about $13,000 for 95% of signals.
+- **Note (2026-12-01)**: `lb-account` on the EXP-020 natural-stop trades (PC, commit 67a6a23): since 2023
+  695 paper signals (PF 1.32, +0.121R, 84.2R), 0 executable on $500; all history 2,154 paper (PF 1.26),
+  39 executable (2015-2016), $500 -> $517. London breakout is paper-only on a $500 account at 0.5%.
 
 ## EXP-TP1 (2026-12-01): Strategy 4 D1/H4 trend pullback, baseline real-data run (rules frozen, one run)
 - **Hypothesis**: in a D1 uptrend (EMA50 > EMA200), an H4 candle that dips to EMA20 and closes above the
