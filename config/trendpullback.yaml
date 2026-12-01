@@ -1,0 +1,77 @@
+# Strategy 4: XAUUSD D1/H4 trend pullback, BUY only (signals only, never trades).
+# Spec: docs/TREND_PULLBACK.md. Owner-approved decisions 2026-11-30 are marked "APPROVED".
+# Settings here belong to this module only; engine.yaml / strategy.yaml are not read or changed.
+strategy: trend_pullback
+version: 1.0.0
+symbol: XAUUSD
+direction: buy_only              # validator rejects anything else
+execution_mode: signals_only     # validator rejects anything else
+manual_approval_required: true   # cannot be switched off in this module
+day_boundary: ny_close           # ny_close (17:00 New York, DST-correct) | utc_midnight
+
+ema:
+  d1_fast: 50
+  d1_slow: 200
+  h4_fast: 20
+  h4_slow: 50
+  warmup_multiple: 3             # an EMA is usable after 3 x period completed candles
+
+setup:
+  touch_lookback_bars: 0         # APPROVED: the SAME H4 candle must touch EMA20 and close above the previous high
+  touch_ema_ref: current         # current = EMA20 incl. the candle's close (chart value) | previous
+  touch_tolerance_atr: 0.0       # no near-miss counts as a touch
+  ema_order_bars: 1              # EMA20 > EMA50 needed on this many candles ending with C
+  trend_required_at_touch: false # only used when touch_lookback_bars > 0
+  h4_min_m5_bars: 30             # fewer M5 bars = thin H4 candle (cannot confirm a signal)
+  d1_min_m5_bars: 100            # fewer M5 bars = thin D1 candle (flagged, still used in EMAs)
+  max_d1_age_days: 4             # newest completed D1 older than this = data gap, no signal
+  rearm_bars_away: 3             # pullback episode ends after 3 consecutive H4 lows above EMA20
+  rearm_on_close_below_slow: true  # ... or after an H4 close below EMA50
+  max_open_signals: 1
+
+entry:
+  max_entry_delay_minutes: 65    # covers the daily 17:00-18:00 NY break, not a weekend
+  skip_weekend_gap: true         # Friday 17:00 NY confirmations are rejected (weekend_gap)
+
+costs:
+  point: 0.01                    # price units per MT5 spread point (GUESS: gold quoted to 2 digits)
+  min_spread: 0.08               # owner's broker spread; bar spreads are floored at this
+  commission_per_lot: 0.0        # owner: 0
+
+account:                         # APPROVED 2026-11-30
+  balance: 500.0
+  leverage: 500
+  contract_size: 100.0           # 1 lot = 100 oz, so 0.01 lot = $1 per $1 move
+  volume_min: 0.01
+  volume_step: 0.01
+
+risk:
+  risk_per_trade_pct: 0.5        # APPROVED ($2.50 on $500)
+  max_combined_open_pct: 1.0     # APPROVED ($5); never exceeded
+  atr_period: 14
+  stop_mode: atr                 # APPROVED: atr (1.5 x H4 ATR, never tightened) | pullback_low
+  stop_atr_mult: 1.5
+  pullback_low_buffer_atr: 0.25
+  tp_r: 2.0
+  breakeven: {enabled: true, trigger_r: 1.0, offset: 0.0}   # entry is the ask, so offset 0 = 0R net
+  trailing: {enabled: false, mode: atr, start_r: 1.5, atr_mult: 2.0, ema_buffer_atr: 0.25}
+  tp_with_trail: false           # when trailing is on, the fixed TP is removed
+  max_hold_h4_bars: 30
+  close_before_weekend: true     # APPROVED: close Friday 16:45 New York
+  weekend_close_ny: "16:45"
+  max_spread: 0.40
+  max_spread_pct_of_stop: 5.0
+  expiry_minutes: 60
+  max_chase_r: 0.25
+
+filters:                         # all OFF for the baseline; test one at a time later
+  d1_ema200_slope: {enabled: false, lookback_days: 20}
+  h4_trend_strength: {enabled: false, min_ema_gap_atr: 0.5}
+  adx: {enabled: false, period: 14, min: 20.0}
+  rsi: {enabled: false, period: 14, min: 50.0, max: 75.0}
+  atr_volatility: {enabled: false, lookback_bars: 120, min_pct: 20.0, max_pct: 90.0}
+  min_pullback_depth: {enabled: false, swing_lookback_bars: 10, min_atr: 1.0}
+  relative_spread: {enabled: false, max_vs_median: 2.0, lookback_days: 20}
+
+storage:
+  db_path: data/trendpullback/signals.sqlite
