@@ -647,6 +647,9 @@ def run(argv: Sequence[str] | None = None, mt5_module: Any | None = None,
     if args.cmd == "orion-scan":
         from .orion.commands import scan_cmd as _orion_scan
         return _orion_scan(cfg, args.config, args)
+    if args.cmd == "orion-backtest":
+        from .orion.commands import backtest_cmd as _orion_bt
+        return _orion_bt(cfg, args.config, args)
     if args.cmd == "orion-status":
         from .orion.commands import status_cmd as _orion_status
         return _orion_status(args.config)

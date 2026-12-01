@@ -361,3 +361,14 @@ code); negligible.
 - **Known before any run**: on the $500 account at 0.5% risk ($2.50) a 2 x ATR(M15) stop on gold is
   usually wider than $2.50 even at 0.01 lot, so most signals will be UNSIZABLE (kept as paper signals;
   paper and executable-account results are reported separately).
+
+## 2026-12-01: EXP-023 run plan (written before the run)
+- **Owner ask (2026-12-01)**: run the Orion baseline on real data now, rules unchanged; 2023+ is the
+  main result, full history secondary; pre-2023 losses acceptable if recent results are good.
+- **Run**: `python -m quant_engine orion-backtest` once, on the owner's stored MT5 XAUUSD M5 history,
+  orion 1.0.0 exactly as in `config/orion.yaml` (every optional filter off). Costs: each candle's MT5
+  spread (floor $0.08) inside the fills, 2-point slippage per fill (GUESS), commission 0, no swap (all
+  trades close before 17:00 NY). Windows: 2023+ (main), full history, 2015-2019, 2020-2022.
+- **Rulebook caveat, said now**: this is one fixed-rule pass with no fitting, so it is a screening
+  result, not a validation. 2023+ is the window the owner chose after seeing other strategies' 2023+
+  results, so it is not an untouched out-of-sample test; forward paper signals remain the clean test.

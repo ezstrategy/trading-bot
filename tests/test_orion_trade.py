@@ -19,6 +19,8 @@ from quant_engine.orion.store import APPROVED, DECLINED, EXPIRED, PENDING, Orion
 
 from .orion_helpers import cfg, day_signals, m15_close_of_bar, scenario
 
+REPO_CONFIG = __import__("pathlib").Path(__file__).resolve().parents[1] / "config"
+
 T0 = pd.Timestamp("2024-03-14 08:00", tz="UTC")
 SPEC = InstrumentSpec(symbol="XAUUSD", contract_size=100, min_lot=0.01, max_lot=100, lot_step=0.01, tick_size=0.01,
                       tick_value=1.0, digits=2)
@@ -278,3 +280,25 @@ def test_orion_run_once_with_fake_mt5(config_dir, tmp_path, monkeypatch, capsys)
     rc = cli.run(["--config", str(config_dir), "orion-run", "--once"], mt5_module=FakeMT5(), now=lambda: NOW_UTC)
     assert rc == 0 and '"data_ok"' in capsys.readouterr().out
     assert (tmp_path / "data" / "orion" / "signals.sqlite").exists()
+
+
+# ------------------------------------------------------------------ baseline backtest plumbing (synthetic shapes only)
+def test_backtest_costs_windows_and_report(tmp_path):
+    from quant_engine.instruments import load_instruments
+    from quant_engine.orion.backtest import r_stats, run_backtest, screening, write_report
+    from .breakout_helpers import flat_days, m5_from_daily
+    days_, ohlc = flat_days("2022-06-01", 160, base=1800, rng=25, drift=1.5, seed=3)
+    m5 = m5_from_daily(days_, ohlc)
+    spec = load_instruments(REPO_CONFIG).get(None)
+    bt = run_backtest(m5, cfg(trend__sma_period=20, guards__max_spread_pct_of_stop=50.0), spec)
+    tr = bt.trades
+    assert len(tr) > 10 and set(tr["direction"]) <= {BUY, SELL}
+    assert np.allclose(tr["r"], tr["r_gross"] - tr["cost_r"])               # slippage charged
+    assert (tr["cost_r"] > 0).all() and (tr["exit_time"] > tr["entry_time"]).all()
+    assert set(bt.results["windows"]) == {"2023+ (main)", "full history", "2015-2019", "2020-2022"}
+    assert bt.data["missing_years_2015_2019"] == ["2015", "2016", "2017", "2018", "2019"]
+    rep = write_report(bt, tmp_path / "rep").read_text()
+    assert "2023+ (main)" in rep and "Screening" in rep and "$500 account" in rep
+    s = r_stats(np.array([2.0, -1.0, -1.0, 2.0, -1.0]))
+    assert s["PF"] == 1.33 and s["max_dd_R"] == 2.0 and s["max_losing_streak"] == 2
+    assert screening(s) == "fails screening (< 200 trades)"

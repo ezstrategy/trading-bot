@@ -33,6 +33,11 @@ def add_parsers(sub: Any) -> None:
     r = sub.add_parser("orion-run", help="Strategy 1 (Orion): paper signal service (never trades)")
     r.add_argument("--once", action="store_true", help="run one cycle and exit")
     r.add_argument("--poll", type=float, default=30.0, help="seconds between cycles")
+    b = sub.add_parser("orion-backtest", help="Strategy 1 (Orion): baseline backtest on stored M5 history (fixed rules)")
+    b.add_argument("--dataset", help="dataset version id from the catalog (default: stored MT5 M5 bars)")
+    b.add_argument("--start", help="first M5 candle to load (UTC date)")
+    b.add_argument("--end", help="load candles before this UTC date")
+    b.add_argument("--out", help="report folder (default reports/orion/backtest_<time>)")
     sub.add_parser("orion-status", help="Strategy 1 (Orion): stored signals and summaries")
     a = sub.add_parser("orion-approve", help="record your manual approval of an Orion signal")
     a.add_argument("key")
@@ -98,6 +103,35 @@ def scan_cmd(cfg: AppConfig, config_dir: str | None, args: Any, out: Callable[[s
     if missing:
         out(f"Missing M5 history for {', '.join(missing)}: not tested, nothing invented.")
     out(f"Files: {folder}")
+    return 0
+
+
+def backtest_cmd(cfg: AppConfig, config_dir: str | None, args: Any, out: Callable[[str], None] = print) -> int:
+    """Baseline backtest (rules exactly as in orion.yaml; nothing optimised)."""
+    from ..breakout.commands import load_m5
+    from .backtest import run_backtest, write_report
+    from .risk import AccountRules
+    ocfg = load_orion_config(config_dir)
+    m5, info = load_m5(cfg, args.dataset, args.start, args.end)
+    if m5.empty:
+        out("No M5 candles found. Download MT5 history first (python -m quant_engine download --timeframes M5).")
+        return 1
+    q = validate_bars(m5, Timeframe.M5, cfg.data.quality, dataset="M5")
+    info["quality"] = ("OK" if q.ok else "ISSUES REPORTED (bars used as they are, nothing patched)") + f" {q.counts()}"
+    spec = load_instruments(config_dir).get(None)
+    rules = AccountRules.from_app(cfg)
+    bt = run_backtest(m5, ocfg, spec, balance=rules.equity_fallback, per_trade_pct=rules.per_trade_pct,
+                      max_open_risk_pct=rules.max_open_risk_pct, point=spec.point,
+                      news=news_lookup(ocfg.filters.news), data_info=info)
+    folder = Path(args.out or Path("reports/orion") / ("backtest_" + pd.Timestamp.now(tz="UTC").strftime("%Y%m%dT%H%M%S")))
+    rep = write_report(bt, folder, rules.per_trade_pct)
+    for name, w in bt.results["windows"].items():
+        a = w["all"]
+        out(f"{name}: {a.get('trades', 0)} trades, PF {a.get('PF')}, {a.get('exp_R')} R/trade, total {a.get('total_R')} R, "
+            f"max DD {a.get('max_dd_R')} R | {w.get('screening', '')}")
+    if bt.data["missing_years_2015_2019"]:
+        out(f"Missing M5 history for {', '.join(bt.data['missing_years_2015_2019'])}: not tested, nothing invented.")
+    out(f"Report: {rep}")
     return 0
 
 
