@@ -341,3 +341,31 @@ code); negligible.
 - Not run. No optimisation until all four strategies are integrated (owner). Missing history (for
   example 2015-2019 on the PC) is to be reported in the data section of the report, not filled in.
 
+
+## EXP-022 result (2026-12-01, commit 4e0e980, run once on MT5 XAUUSD 2015-01-02 to 2026-11-27)
+- **Run**: `breakout-backtest --profile my_broker` (full options), owner's PC, stored M5 bars
+  (835,394 candles, 3,072 D1 built from M5, 1 incomplete; no month short of data; quality issues reported,
+  nothing patched). Output copied unedited to `docs/results/EXP-022_breakout_report.md`. Run once; no
+  setting changed before or after.
+- **Costs**: data spread (floor 0.08), slippage 0.02 per fill, commission 0. **Swap not included**: the
+  stored `my_broker` profile has no swap. MT5 quoted swap long -12.6 / short -4.6 points (read during the
+  run, not used). Stress row at a guessed -50 points/lot/night is shown and stays positive.
+- **Strategy 3 (`pmh_breakout` 1.0.0)**: full history 60 trades, PF 2.27, +0.325R, t 2.55, max DD 3.96R;
+  2023+ 23 trades, PF 3.7, +0.602R. Blocks: 2015-2018 PF 2.51 (16 trades), 2019-2022 PF 1.29 (21),
+  2023+ PF 3.7 (23). Walk-forward test years positive in 8 of 9 (2022 negative). Neighbourhood stable
+  (PF 2.08-2.53). 38 of 60 trades end on the 5-session time exit (9 TP, 13 SL). 1 signal expired on spread.
+- **20-day channel (`channel_20d` 1.0.0)**: full 117 trades, PF 1.62, +0.211R, t 2.2, max DD 6.09R;
+  2023+ 47 trades, PF 2.72, +0.501R. But before 2023 there is no edge: train PF 1.04 (+0.016R, 70 trades),
+  2015-2018 PF 0.74. 70 of 117 trades end on the time exit.
+- **Overlap**: same breakout day 44 times (only S3 16, only channel 73).
+- **Account**: $500 at 0.5%: 0 executable, all 177 signals UNSIZABLE (paper only). $10,000: 2023+ 25 taken,
+  +4.9%, max DD 1.5%; full history 97 taken, +6.5%, max DD 2.4%.
+- **Rulebook screening**: PF > 1.3 yes (both, full and 2023+); DD < 10% at 0.5% yes; >= 200 trades **no**
+  (60 and 117). Not an untouched out-of-sample test: 2023+ was chosen by the owner after earlier research.
+- **Caveat**: long-only 5-day holds in 2019-2025, a strong gold uptrend; most trades exit on time, so the
+  result may be mostly market drift rather than a breakout edge. Not yet compared with random long entries
+  of the same holding time.
+- **Classification (rule 14)**: Strategy 3 **B. RESEARCH REQUIRED** (consistent sign across blocks and
+  walk-forward, but 60 trades and no drift benchmark). 20-day channel **B. RESEARCH REQUIRED**, weak: no
+  edge before 2023, so its result rests on the recent trend. Neither is validated for paper trading yet.
+  No optimisation done (owner: only after all four strategies are integrated).
