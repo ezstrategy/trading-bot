@@ -1,6 +1,7 @@
 """Command line for the trend-pullback module (signals only, never trades).
 
     python -m quant_engine.trendpullback scan  --m5 data/XAUUSD/M5.parquet [--db PATH] [--now ISO]
+    python -m quant_engine.trendpullback backtest --m5 M5.parquet --out reports/trendpullback
     python -m quant_engine.trendpullback align --m5 M5.parquet --broker-h4 H4.parquet
 
 ``scan`` replays the stored M5 history, stores signals and rejections in SQLite and
@@ -43,6 +44,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--config")
     s.add_argument("--db")
     s.add_argument("--now", help="decision clock (UTC ISO); default = end of data")
+    bt = sub.add_parser("backtest", help="baseline backtest report (no optimisation)")
+    bt.add_argument("--m5", required=True)
+    bt.add_argument("--config")
+    bt.add_argument("--out", required=True, help="folder for report.json and trades.csv")
+    bt.add_argument("--random-runs", type=int, default=20)
     a = sub.add_parser("align", help="compare our H4 with the broker's MT5 H4")
     a.add_argument("--m5", required=True)
     a.add_argument("--broker-h4", required=True)
@@ -53,6 +59,16 @@ def main(argv: list[str] | None = None) -> int:
     m5 = _read_bars(args.m5)
     if args.cmd == "align":
         print(json.dumps(alignment_report(build_h4(m5, None, cfg.day_boundary), _read_bars(args.broker_h4)), indent=2))
+        return 0
+    if args.cmd == "backtest":
+        from .backtest import run_backtest
+        rep = run_backtest(m5, cfg, random_runs=args.random_runs)
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        rep.pop("trades").to_csv(out / "trades.csv", index=False)
+        rep["config"] = cfg.model_dump()
+        (out / "report.json").write_text(json.dumps(rep, indent=2, default=str), encoding="utf-8")
+        print(json.dumps(rep["periods"], indent=2, default=str))
         return 0
     now = pd.Timestamp(args.now) if args.now else None
     res = scan(m5, cfg, now=now)

@@ -53,6 +53,21 @@ def weekend_close_time(entry_time: pd.Timestamp, cfg: TrendPullbackConfig) -> pd
     return local.tz_localize(NY).tz_convert("UTC")
 
 
+_CACHE: dict[int, tuple] = {}
+
+
+def _arrays(m5: pd.DataFrame) -> tuple:
+    """Numpy views of an M5 frame (times as int64 ns UTC), cached per frame object."""
+    key = id(m5)
+    hit = _CACHE.get(key)
+    if hit is not None and hit[0] is m5:
+        return hit[1]
+    arrs = (pd.DatetimeIndex(m5["time"]).as_unit("ns").asi8,) + tuple(m5[k].to_numpy(float) for k in ("open", "high", "low", "close"))
+    _CACHE.clear()
+    _CACHE[key] = (m5, arrs)
+    return arrs
+
+
 def simulate_trade(m5: pd.DataFrame, entry_idx: int, entry: float, stop: float, tp: float | None,
                    atr: float, cfg: TrendPullbackConfig, hold_deadline: pd.Timestamp | None,
                    h4_trail: pd.DataFrame | None = None) -> Trade:
@@ -73,11 +88,13 @@ def simulate_trade(m5: pd.DataFrame, entry_idx: int, entry: float, stop: float, 
     trade = Trade(entry_time=m5["time"].iloc[entry_idx], entry=entry, initial_stop=stop, tp=tp)
     be, tr = cfg.risk.breakeven, cfg.risk.trailing
     wk_close = weekend_close_time(trade.entry_time, cfg) if cfg.risk.close_before_weekend else None
-    times = m5["time"].to_numpy()
-    o, h, l, c = (m5[k].to_numpy(float) for k in ("open", "high", "low", "close"))
+    times, o, h, l, c = _arrays(m5)
     trail_at = {}
     if tr.enabled and tr.mode == "ema20" and h4_trail is not None and len(h4_trail):
-        trail_at = dict(zip(h4_trail["close_time"], h4_trail["ema_fast"]))
+        trail_at = dict(zip((pd.DatetimeIndex(h4_trail["close_time"]).as_unit("ns").asi8 - M5.value).tolist(),
+                            h4_trail["ema_fast"]))
+    wk_ns = None if wk_close is None else pd.Timestamp(wk_close).value
+    dl_ns = None if hold_deadline is None else pd.Timestamp(hold_deadline).value
     cur_stop, stop_kind = stop, "stop"
     best_high, best_close = -np.inf, -np.inf
 
@@ -88,10 +105,10 @@ def simulate_trade(m5: pd.DataFrame, entry_idx: int, entry: float, stop: float, 
         return trade
 
     for i in range(entry_idx, len(m5)):
-        t = pd.Timestamp(times[i]).tz_localize("UTC") if pd.Timestamp(times[i]).tzinfo is None else pd.Timestamp(times[i])
-        if wk_close is not None and t >= wk_close:
+        t = times[i]
+        if wk_ns is not None and t >= wk_ns:
             return close(i, o[i], "weekend_close")
-        if hold_deadline is not None and t >= hold_deadline:
+        if dl_ns is not None and t >= dl_ns:
             return close(i, o[i], "max_hold")
         if o[i] <= cur_stop:
             return close(i, o[i], stop_kind)
@@ -112,7 +129,7 @@ def simulate_trade(m5: pd.DataFrame, entry_idx: int, entry: float, stop: float, 
             if tr.mode == "atr":
                 cand = best_close - tr.atr_mult * atr
             else:
-                ema_val = trail_at.get(t + M5)
+                ema_val = trail_at.get(int(t))
                 cand = -np.inf if ema_val is None else ema_val - tr.ema_buffer_atr * atr
             if cand > cur_stop:
                 cur_stop, stop_kind = cand, "trail"

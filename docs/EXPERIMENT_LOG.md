@@ -303,3 +303,26 @@ code); negligible.
   `lb-account --trades reports/lb_natural_mt5_exp020/trades_natural.csv`.
 - 0.01 lot fits 0.5% only when the stop (plus costs) is under $2.50 per oz on $500; at the natural stop's
   median ($14.40 since 2023) the account would need about $2,900, and about $13,000 for 95% of signals.
+
+## EXP-TP1 (2026-12-01): Strategy 4 D1/H4 trend pullback, baseline real-data run (rules frozen, one run)
+- **Hypothesis**: in a D1 uptrend (EMA50 > EMA200), an H4 candle that dips to EMA20 and closes above the
+  previous H4 high marks the end of a pullback, so BUYs there beat random BUYs in the same trend.
+- **Rules**: exactly the owner-approved spec (PR #12, `config/trendpullback.yaml` v1.0.0): same-candle touch,
+  1.5 x H4 ATR stop, 2R, break-even at 1R, Friday 16:45 NY close, all filters off. Nothing tuned.
+- **Data/costs**: owner's MT5 XAUUSD M5 2015-01-02 to 2026-11-27 (835,394 bars, ~70k per year, no missing
+  year). Our NY-close H4 matched the broker's H4 on 100% of 18,365 candles (`align`). Entry at ask (bar
+  spread, floored 0.08; median bar spread 0.16), exits at bid, commission 0. No swap, no extra slippage.
+- **Command**: `python -m quant_engine.trendpullback backtest --m5 data/raw/XAUUSD/M5.parquet --out reports/trendpullback`
+  (output committed: reports/trendpullback/report.json, trades.csv). Signals start 2017 (EMA200 x 3 warm-up).
+- **Result, 2023+ (owner's primary window)**: 101 trades, win 42.6%, PF 1.61, +0.24R/trade, +24.1R,
+  max DD 6.4R (3.2% at 0.5% risk), +12.6% at 0.5% fixed-fractional, longest losing streak 6. Random BUYs
+  with the same exits averaged +6.3R; the strategy beat all 20 random runs. By year: 2023 +1.2R, 2024 +6.4R,
+  2025 +19.5R, 2026 YTD -3.0R (12 trades). 2025 alone is 81% of the 2023+ gain.
+- **Full history (secondary)**: 219 trades, PF 1.32, +0.135R, +29.6R, max DD 13.0R (6.3%). 2017-2019:
+  PF 1.12, +3.0R (equal to random, beat 50% of runs). 2020-2022: PF 1.09, +2.5R (beat 65% of runs).
+- **$500 account**: 0 executable trades. Median stop $19.50 since 2023, so 0.01 lot risks ~3.9% of $500
+  (limit 0.5%). Every signal is UNSIZABLE (paper). About $3,900 equity is needed for the median signal.
+- **Classification (rulebook)**: RESEARCH REQUIRED. 2023+ passes PF > 1.3 and DD < 10% but has 101 trades
+  (< 200), the gain is concentrated in 2025, 2026 is negative so far, and before 2023 the edge over random
+  BUYs is small. No validation / walk-forward / out-of-sample split was run (this was the baseline only).
+  Next, if the owner wants: forward paper signals, and the unified four-strategy test.

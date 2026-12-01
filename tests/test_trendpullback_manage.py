@@ -204,3 +204,19 @@ def test_cli_scan_writes_signals(tmp_path, capsys):
     assert cli_main(["scan", "--m5", str(m5_path), "--config", str(cfg_path), "--db", str(tmp_path / "x.sqlite")]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["new_signals_stored"] == 1 and out["summary"]["paper"]["signals"] == 1
+
+
+def test_backtest_report_on_synthetic_data(tmp_path):
+    from quant_engine.trendpullback.backtest import metrics, run_backtest
+    m = metrics(pd.Series([1.0, -1.0, 2.0, -1.0, -1.0]))
+    assert m["profit_factor"] == 1.0 and m["longest_losing_streak"] == 2 and m["max_drawdown_r"] == 2.0
+    b = Builder()
+    b.trend(61)
+    b.dip(2)
+    b.signal_candle()
+    b.away(5, step=8)
+    rep = run_backtest(b.m5(), cfg_small(), random_runs=2)
+    full = rep["periods"]["full_history"]
+    assert full["trades"] == 1 and full["exit_reasons"] == {"tp": 1}
+    assert full["executable_on_500"]["unsizable"] == 1
+    assert len(rep["trades"]) == 1
