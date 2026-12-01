@@ -31,7 +31,7 @@ from ..notify.telegram import Notifier
 from ..strategy.backtest import Backtester
 from ..strategy.lifecycle import simulate
 from ..timeframes import Timeframe
-from .risk import OpenRiskBook, size_signal
+from .risk import EXECUTABLE, OpenRiskBook, SizingDecision, size_signal
 from .sizing import lot_size  # noqa: F401  (kept for callers that size without the account rules)
 from .state import CLOSED, OPEN, PENDING, EngineState, SentSignal
 
@@ -157,15 +157,21 @@ class SignalEngine:
         return sent.key
 
     # ---------------------------------------------------------- london mode
-    def _size(self, entry: float, stop: float):
+    def _size(self, entry: float, stop: float) -> SizingDecision:
+        """Size one London side under the shared account rules (live/risk.py, owner 2026-11-30).
+
+        0.5% per trade at the strategy's own stop, costs included, and never above the 1% combined
+        open risk already held in the :class:`OpenRiskBook`. The stop is never moved.
+        """
         bal = self.balance() or self.live.balance_fallback
         risk = self.cfg.engine.risk
         costs, point = self.cfg.strategy.research.costs, self.symbol.point or 0.01
         cost_per_unit = (costs.min_spread_points + 2 * costs.slippage_points) * point
-        return lot_size(bal, risk.per_trade_pct, entry, stop, self.symbol.contract_size or 100.0,
-                        self.symbol.volume_min or 0.01, self.symbol.volume_step or 0.01,
-                        cost_per_unit=cost_per_unit, commission_per_lot=costs.commission_per_lot,
-                        skip_if_over=risk.skip_if_min_lot_over)
+        return size_signal(bal, entry, stop, per_trade_pct=risk.per_trade_pct,
+                           max_open_risk_pct=risk.max_open_risk_pct, open_risk_money=self.book.total(),
+                           contract_size=self.symbol.contract_size or 100.0,
+                           volume_min=self.symbol.volume_min or 0.01, volume_step=self.symbol.volume_step or 0.01,
+                           cost_per_unit=cost_per_unit, commission_per_lot=costs.commission_per_lot)
 
     def _london(self, bars, last_close, now, out) -> None:
         """London breakout: setup at 01:00 NY, then follow-ups replayed from the closed candles."""
@@ -181,6 +187,7 @@ class SignalEngine:
             d = days.get(sent.key)
             if d is None:
                 sent.status, sent.outcome = CLOSED, "history no longer available"
+                self.book.close("london", sent.key)
                 continue
             out["followups"] += self._london_follow(sent, d)
         if not known or known[-1].setup_time is None:      # today's Asian range is still forming
@@ -195,31 +202,29 @@ class SignalEngine:
             self.state.signals[key] = SentSignal(self._london_signal(d, sp), None, 0.0, status=CLOSED,
                                                  outcome="missed (engine offline at setup)")
             return
-        sides, skipped = {}, {}
-        for s_, lvl in d.levels.items():
-            size = self._size(lvl.entry, lvl.stop)
-            if size.skipped:
-                skipped[s_] = size.note
-            else:
-                sides[s_] = (size.lots, size.note)
+        decs = {s_: self._size(lvl.entry, lvl.stop) for s_, lvl in d.levels.items()}
         sig = self._london_signal(d, sp)
-        if not sides:
-            mid = self._send("skipped", msg.london_skipped_text(d, self.symbol.name, skipped), key)
-            self.state.signals[key] = SentSignal(sig, mid, 0.0, "; ".join(skipped.values()), status=CLOSED,
-                                                 outcome="skipped: 0.01 lot over the risk limit",
-                                                 events_sent=len(d.events))
-            log.info("signal_skipped_risk", extra={"signal_time": key, "mode": "london"})
-            return
-        text = msg.london_setup_text(d, self.symbol.name, sides, skipped, self.cfg.engine.risk.per_trade_pct,
+        executable = {s_: x for s_, x in decs.items() if x.executable}
+        # UNSIZABLE / BLOCKED sides are still sent and followed, marked PAPER ONLY (owner 2026-11-30)
+        text = msg.london_setup_text(d, self.symbol.name, decs, self.cfg.engine.risk.per_trade_pct,
                                      self._digits(), strat.london.is_tested_version())
         mid = self._send("signal", text, key)
-        first = sides[max(sides)] if len(sides) == 1 else sides.get(1, next(iter(sides.values())))
-        sent = SentSignal(sig, mid, first[0], first[1], events_sent=1,
-                          extra={"lots": {str(k): v[0] for k, v in sides.items()},
-                                 "skipped_sides": {str(k): v for k, v in skipped.items()}})
+        first = decs[max(decs)] if len(decs) == 1 else decs.get(1, next(iter(decs.values())))
+        lead = executable.get(1) or next(iter(executable.values()), None) or first
+        sent = SentSignal(sig, mid, lead.lots, lead.note, events_sent=1, sizing=lead.status,
+                          extra={"lots": {str(k): v.lots for k, v in decs.items()},
+                                 "sizing": {str(k): v.status for k, v in decs.items()},
+                                 "notes": {str(k): v.note for k, v in decs.items() if v.note}})
+        if executable:
+            # One cancels the other: only one side can fill, so the larger executable side is held as
+            # open risk from the setup until the day ends. GUESS: a pending stop order counts as open
+            # risk, because it can fill without anyone acting; this keeps the 1% limit safe.
+            self.book.add("london", key, max(x.risk_money for x in executable.values()))
         self.state.signals[key] = sent
         out["new_signal"] = key
-        log.info("signal_sent", extra={"signal_time": key, "mode": "london", "sides": sorted(sides)})
+        log.info("signal_sent", extra={"signal_time": key, "mode": "london", "sides": sorted(decs),
+                                       "sizing": {str(k): v.status for k, v in decs.items()},
+                                       "open_risk": self.book.total()})
 
     def _london_signal(self, d, sp: float):
         """A :class:`Signal` record of the setup (direction 0 = both sides) for state and the dashboard."""
@@ -238,19 +243,24 @@ class SignalEngine:
                 s = sent.signal
                 s.direction, s.entry, s.stop_loss, s.tp1 = d.side, d.entry, d.initial_stop, d.target
                 s.tp2 = d.target
-                lots = sent.extra.get("lots", {}).get(str(d.side))
-                if lots is None:      # the side that fired was skipped for risk: nothing to follow
-                    self._send("logged", f"🚫 {s.side} broke out, but that side was skipped (risk limit). "
-                               f"No trade today.", sent.key, reply_to=sent.message_id)
-                    sent.status, sent.outcome = CLOSED, "skipped side triggered"
-                    sent.events_sent = len(d.events)
-                    return 1
-                sent.lots = lots
-            self._send(ev.kind, msg.london_event_text(ev, d, self._digits()), sent.key, reply_to=sent.message_id)
+                side = str(d.side)
+                sent.lots = float(sent.extra.get("lots", {}).get(side, 0.0))
+                sent.sizing = sent.extra.get("sizing", {}).get(side, sent.sizing)
+                sent.size_note = sent.extra.get("notes", {}).get(side, "")
+                if sent.sizing == EXECUTABLE:
+                    # the filled side's own risk replaces the reservation made at the setup
+                    self.book.update("london", sent.key, self._side_risk(sent, d))
+                else:
+                    self.book.close("london", sent.key)     # paper only: no account risk is open
+            text = msg.london_event_text(ev, d, self._digits())
+            if ev.kind == lb.TRIGGERED and sent.sizing != EXECUTABLE:
+                text = "📝 <b>PAPER ONLY</b> · " + text + " Not tradable on this account; tracked for the paper record."
+            self._send(ev.kind, text, sent.key, reply_to=sent.message_id)
         sent.events_sent = len(d.events)
         if d.finished:
             last = d.events[-1]
             sent.status = CLOSED
+            self.book.close("london", sent.key)
             sent.outcome = {lb.TARGET: "target", lb.STOP: "stop loss", lb.BE_STOP: "breakeven",
                             lb.SESSION_CLOSE: "closed 16:00 NY", lb.CANCELLED: "cancelled",
                             lb.NO_SETUP: "no setup"}.get(last.kind, last.kind)
@@ -258,6 +268,15 @@ class SignalEngine:
         else:
             sent.status = OPEN if d.side else PENDING
         return len(new)
+
+    def _side_risk(self, sent: SentSignal, d) -> float:
+        """Account risk of the side that filled: its lots at its own stop, costs included."""
+        lvl = d.levels[d.side]
+        costs, point = self.cfg.strategy.research.costs, self.symbol.point or 0.01
+        cost_per_unit = (costs.min_spread_points + 2 * costs.slippage_points) * point
+        per_lot = ((abs(lvl.entry - lvl.stop) + cost_per_unit) * (self.symbol.contract_size or 100.0)
+                   + costs.commission_per_lot)
+        return per_lot * sent.lots
 
     def _follow(self, sent: SentSignal, t, h, l, c) -> int:
         s = sent.signal
