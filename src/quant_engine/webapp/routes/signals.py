@@ -17,6 +17,13 @@ def signals(c: AppContext = Depends(ctx)) -> dict:
     d = c.cfg.engine.live.state_dir
     sig = services.signals_table(d)
     closed = sig[sig["r"].notna()] if len(sig) else sig
-    return {"signals": records(sig), "messages": records(read_messages(d, 100)),
+    by = []
+    if len(sig):
+        for name, g in sig.groupby("strategy", sort=False):
+            done = g[g["r"].notna()]
+            by.append({"strategy": name, "sent": int(len(g)), "open": int((g["status"] != "closed").sum()),
+                       "closed": int(len(done)), "paper": int((g["sizing"] == "PAPER").sum()),
+                       "total_r": round(float(done["r"].sum()), 2) if len(done) else 0.0})
+    return {"signals": records(sig), "messages": records(read_messages(d, 100)), "by_strategy": by,
             "stats": {"sent": int(len(sig)), "closed": int(len(closed)),
                       "total_r": round(float(closed["r"].sum()), 2) if len(closed) else 0.0}}

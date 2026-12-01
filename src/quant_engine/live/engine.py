@@ -44,7 +44,7 @@ class SignalEngine:
     def __init__(self, cfg: AppConfig, collector: Any, symbol: BrokerSymbol, notifier: Notifier, *,
                  balance: Callable[[], float | None] | None = None,
                  now: Callable[[], pd.Timestamp] | None = None,
-                 news_fetch: Callable[[str], str] | None = None) -> None:
+                 news_fetch: Callable[[str], str] | None = None, addons: list | None = None) -> None:
         self.cfg, self.collector, self.symbol, self.notifier = cfg, collector, symbol, notifier
         self.live = cfg.engine.live
         self.balance = balance or (lambda: None)
@@ -53,12 +53,18 @@ class SignalEngine:
         self.state = EngineState(self.live.state_dir)
         self.book = OpenRiskBook(cfg.engine.risk.open_risk_file)     # shared by all strategies
         self.calendar = NewsCalendar(load_calendar(cfg.strategy.news.calendar_file), cfg.strategy.news)
+        # extra strategies run next to strategy.mode (engine.yaml live.extra_strategies, live/addons.py)
+        self.addons = list(addons or [])
 
     # ------------------------------------------------------------ helpers
     def _digits(self) -> int:
         return self.symbol.digits or 2
 
-    def _send(self, kind: str, text: str, key: str | None = None, reply_to: int | None = None) -> int | None:
+    def _send(self, kind: str, text: str, key: str | None = None, reply_to: int | None = None,
+              strategy: str | None = None) -> int | None:
+        """Send (and log) one message; ``strategy`` puts the strategy's name on its first line."""
+        if strategy:
+            text = f"{msg.strategy_tag(strategy)}\n{text}"
         mid = self.notifier.send(text, reply_to=reply_to)
         self.state.log(kind, text, self.now(), key, sent=mid is not None)
         return mid
@@ -90,11 +96,29 @@ class SignalEngine:
             out["candle"] = str(last_close)
             if self.state.last_candle != last_close.isoformat():
                 self._on_new_candle(bars, last_close, now, out)
+                out["addons"] = self._run_addons(now)
                 self.state.last_candle = last_close.isoformat()
         out["alerts"] = self._news_alerts(now)
         out["summary"] = self._daily_summary(now)
         self.state.save()
         return out
+
+    def _run_addons(self, now: pd.Timestamp) -> dict:
+        """One pass of each extra strategy. A failing strategy is logged and never stops the others."""
+        res = {}
+        for a in self.addons:
+            try:
+                res[a.name] = a.on_candle(self, now)
+            except MT5Error as exc:
+                log.error("addon_mt5_error", extra={"strategy": a.name, "error": str(exc)})
+            except Exception as exc:  # keep the engine alive; logged with context
+                log.exception("addon_failed", extra={"strategy": a.name, "error": str(exc)})
+        return res
+
+    def _legacy_active(self) -> list[SentSignal]:
+        """Open signals of ``strategy.mode`` itself (not of the extra strategies)."""
+        from .addons import ADDON_STRATEGIES
+        return [s for s in self.state.active() if s.signal.strategy not in ADDON_STRATEGIES]
 
     def _on_new_candle(self, bars, last_close, now, out) -> None:
         cfg = self.cfg.strategy
@@ -109,7 +133,7 @@ class SignalEngine:
         h, l, c = (m5[k].to_numpy(dtype="float64") for k in ("high", "low", "close"))
 
         # follow-ups for signals already sent
-        for sent in self.state.active():
+        for sent in self._legacy_active():
             out["followups"] += self._follow(sent, t, h, l, c)
 
         # a new signal on the candle that just closed
@@ -124,7 +148,7 @@ class SignalEngine:
             if not fresh:
                 log.warning("stale_signal_skipped", extra={"signal_time": str(sig.time), "now": str(now)})
                 continue
-            if self.state.active():
+            if self._legacy_active():
                 self.state.log("logged", f"{sig.side} {sig.grade}: skipped, a signal is still open", now,
                                sig.time.isoformat(), sent=False)
                 continue
@@ -208,7 +232,7 @@ class SignalEngine:
         # UNSIZABLE / BLOCKED sides are still sent and followed, marked PAPER ONLY (owner 2026-11-30)
         text = msg.london_setup_text(d, self.symbol.name, decs, self.cfg.engine.risk.per_trade_pct,
                                      self._digits(), strat.london.is_tested_version())
-        mid = self._send("signal", text, key)
+        mid = self._send("signal", text, key, strategy="london")
         first = decs[max(decs)] if len(decs) == 1 else decs.get(1, next(iter(decs.values())))
         lead = executable.get(1) or next(iter(executable.values()), None) or first
         sent = SentSignal(sig, mid, lead.lots, lead.note, events_sent=1, sizing=lead.status,
@@ -255,7 +279,7 @@ class SignalEngine:
             text = msg.london_event_text(ev, d, self._digits())
             if ev.kind == lb.TRIGGERED and sent.sizing != EXECUTABLE:
                 text = "📝 <b>PAPER ONLY</b> · " + text + " Not tradable on this account; tracked for the paper record."
-            self._send(ev.kind, text, sent.key, reply_to=sent.message_id)
+            self._send(ev.kind, text, sent.key, reply_to=sent.message_id, strategy="london")
         sent.events_sent = len(d.events)
         if d.finished:
             last = d.events[-1]
@@ -301,7 +325,7 @@ class SignalEngine:
         if not nc.enabled:
             return 0
         n = 0
-        for sent in self.state.active():
+        for sent in self._legacy_active():      # D1 / H4 swing strategies hold through news by design
             for w in self.calendar.upcoming(now, nc.alert_before_min):
                 k = w.event_time.isoformat()
                 if k in sent.alerts:
@@ -325,7 +349,8 @@ class SignalEngine:
         for s in self.state.signals.values():
             lt = s.signal.time.tz_convert(tz)
             if lt.strftime("%Y-%m-%d") == day:
-                rows.append({"time": f"{lt:%H:%M}", "side": s.signal.side, "grade": s.signal.grade,
+                rows.append({"time": f"{lt:%H:%M}", "side": s.signal.side,
+                             "grade": msg.STRATEGY_LABEL.get(s.signal.strategy, s.signal.grade),
                              "outcome": s.outcome if s.status == CLOSED else s.status, "r": s.r})
             if lt >= week_start and s.r is not None:
                 week_r += s.r

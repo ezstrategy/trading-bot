@@ -146,9 +146,12 @@ def signals_table(state_dir: str) -> pd.DataFrame:
     """Every signal the live engine sent, newest first."""
     from ..live.state import EngineState
     st = EngineState(state_dir)
-    rows = [{"time": s.signal.time, "side": s.signal.side, "grade": s.signal.grade, "score": s.signal.score,
+    from ..notify.messages import STRATEGY_LABEL
+    rows = [{"time": s.signal.time, "strategy": STRATEGY_LABEL.get(s.signal.strategy, s.signal.strategy),
+             "side": s.signal.side, "grade": s.signal.grade, "score": s.signal.score,
              "entry": s.signal.entry, "stop": s.signal.stop_loss, "tp1": s.signal.tp1, "tp2": s.signal.tp2,
-             "lots": s.lots, "status": s.status, "outcome": s.outcome, "r": s.r}
+             "lots": s.lots, "sizing": "PAPER" if s.sizing != "EXECUTABLE" else "EXECUTABLE",
+             "status": s.status, "outcome": s.outcome, "r": s.r}
             for s in st.signals.values()]
     df = pd.DataFrame(rows)
     return df.sort_values("time", ascending=False).reset_index(drop=True) if len(df) else df

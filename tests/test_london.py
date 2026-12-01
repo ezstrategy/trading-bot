@@ -161,7 +161,7 @@ def test_unsizable_setup_is_sent_and_followed_as_paper_only(tmp_path, bars, stra
         held.append(_book(tmp_path).total())
         clk.now += pd.Timedelta(minutes=5)
     texts = [t for t, _ in rec.sent]
-    assert texts[0].startswith("📝 <b>PAPER ONLY</b>") and "LONDON BREAKOUT SETUP" in texts[0]
+    assert texts[0].startswith("🏷 <b>London breakout</b>\n📝 <b>PAPER ONLY</b>") and "LONDON BREAKOUT SETUP" in texts[0]
     assert "UNSIZABLE" in texts[0] and "stop not changed" in texts[0]
     trig = [t for t in texts if f"{row['side']} triggered" in t]
     assert trig and "PAPER ONLY" in trig[0]

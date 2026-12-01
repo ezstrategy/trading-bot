@@ -149,3 +149,108 @@ def london_event_text(ev, d, digits: int = 2) -> str:
         lb.SESSION_CLOSE: f"🔔 16:00 New York: close at market ({p(ev.price)}), {r}",
         lb.CANCELLED: f"🚫 Cancelled: {html.escape(ev.note)}",
     }.get(ev.kind, ev.kind)
+
+
+# ------------------------------------------------------------------ multi-strategy live mode (2026-12-01)
+STRATEGY_LABEL = {"london": "London breakout", "pmh_breakout": "Previous-month high breakout",
+                  "trend_pullback": "D1/H4 trend pullback"}
+STRATEGY_SHORT = {"london": "LB", "pmh_breakout": "PMH", "trend_pullback": "TPB"}
+
+
+def strategy_tag(strategy: str) -> str:
+    """First line of every message of a strategy, so the owner always sees where it came from."""
+    return f"🏷 <b>{html.escape(STRATEGY_LABEL.get(strategy, strategy))}</b>"
+
+
+def _paper_head(paper: bool) -> str:
+    return "📝 <b>PAPER ONLY</b> · " if paper else ""
+
+
+def _ist(ts) -> pd.Timestamp:
+    return pd.Timestamp(ts).tz_convert(IST)
+
+
+def pmh_signal_text(r: dict, symbol: str, risk_pct: float, digits: int = 2, paper: bool = True) -> str:
+    """New Strategy 3 signal from a breakout-store row (``breakout/store.py``)."""
+    p = lambda x: _px(x, digits)  # noqa: E731
+    entry = r.get("entry") or r.get("entry_est")
+    stop = r.get("stop") or r.get("stop_est")
+    tgt = r.get("target") or r.get("target_est")
+    risk = abs(entry - stop) if entry is not None and stop is not None else None
+    size = (f"<b>Size:</b> not tradable on this account. {html.escape(str(r.get('risk_reason') or ''))}" if paper
+            else f"<b>Size:</b> {r.get('suggested_lots'):g} lot ({r.get('risk_pct')}% risk, max {risk_pct:g}%)")
+    lines = [f"{_paper_head(paper)}🟢 <b>BUY</b> {html.escape(symbol)} · D1 breakout",
+             "",
+             f"<b>Breakout:</b> D1 {r['day']} closed {p(r['d1_close'])} above last month's high {p(r['breakout_level'])}",
+             f"<b>Entry:</b> next M5 open after the daily close (about {p(entry)})",
+             f"<b>Stop loss:</b> {p(stop)}" + (f" ({risk:.2f} = 1R, 1.5 x D1 ATR {r['atr']:.2f})" if risk else ""),
+             (f"<b>Target:</b> {p(tgt)} ({r.get('rr') or 2:g}R)" if tgt else "<b>Target:</b> none (time exit)"),
+             "<b>Time exit:</b> close after 5 sessions if neither is hit",
+             size, "",
+             f"<i>{_ist(r['signal_time']):%d %b %H:%M} IST · {html.escape(str(r.get('version') or ''))} · paper signal, "
+             f"research stage (not validated) · no trade was placed</i>"]
+    return "\n".join(lines)
+
+
+def pmh_entry_text(r: dict, digits: int = 2) -> str:
+    """Strategy 3 follow-up: the entry candle is known."""
+    p = lambda x: _px(x, digits)  # noqa: E731
+    tgt = f" · target {p(r['target'])}" if r.get("target") is not None else ""
+    return f"✅ Entry at {p(r['entry'])} ({_ist(r['entry_time']):%d %b %H:%M} IST) · stop {p(r['stop'])}{tgt}"
+
+
+def pmh_exit_text(r: dict, digits: int = 2) -> str:
+    """Strategy 3 follow-up: the paper trade ended."""
+    p = lambda x: _px(x, digits)  # noqa: E731
+    rr = "" if r.get("paper_r") is None else f" ({float(r['paper_r']):+.2f}R)"
+    px = p(r.get("paper_exit")) if r.get("paper_exit") is not None else "-"
+    return {"tp_hit": f"🏁 Target hit at {px}{rr}. Trade closed",
+            "sl_hit": f"❌ Stopped out at {px}{rr}",
+            "expired": f"⏱ 5 sessions over: close at market ({px}){rr}",
+            "signal_expired": "🚫 Spread stayed too wide for 15 min after the signal: signal expired, no trade.",
+            }.get(r.get("paper_status"), str(r.get("paper_status")))
+
+
+def tp_signal_text(sig, symbol: str, risk_pct: float, digits: int = 2) -> str:
+    """New Strategy 4 signal (``trendpullback.rules.Signal``)."""
+    p = lambda x: _px(x, digits)  # noqa: E731
+    paper = not sig.executable
+    size = (f"<b>Size:</b> not tradable on this account ({html.escape(sig.size_status)}): 0.01 lot would risk "
+            f"{sig.min_lot_risk_pct:.2f}% (limit {risk_pct:g}%)" if paper
+            else f"<b>Size:</b> {sig.lots:g} lot ({sig.risk_pct:.2f}% risk, max {risk_pct:g}%)")
+    lines = [f"{_paper_head(paper)}🟢 <b>BUY</b> {html.escape(symbol)} · H4 pullback in a D1 uptrend",
+             "",
+             f"<b>Entry:</b> {p(sig.entry)} (ask at {_ist(sig.entry_bar_time):%H:%M} IST, the M5 open after the H4 close)",
+             f"<b>Stop loss:</b> {p(sig.stop)} ({sig.r_price:.2f} = 1R, 1.5 x H4 ATR)",
+             f"<b>Target:</b> {p(sig.tp)} (2R)" if sig.tp is not None else "<b>Target:</b> trailing",
+             "Stop to breakeven at +1R · close by Friday 16:45 New York",
+             f"<b>Skip if:</b> not entered by {_ist(sig.expiry_time):%H:%M} IST, or price is already more than "
+             f"0.25R above the entry, or the stop was touched",
+             size, "",
+             "<b>Why:</b>",
+             f"• D1 EMA50 {p(sig.ema_d1_fast)} > EMA200 {p(sig.ema_d1_slow)}",
+             f"• H4 low {p(sig.low)} touched EMA20 {p(sig.ema_h4_fast)}, closed {p(sig.close)} above it and above "
+             f"the previous high {p(sig.prev_high)}",
+             "",
+             f"<i>{_ist(sig.signal_time):%d %b %H:%M} IST · v{html.escape(sig.version)} · paper signal, research "
+             f"stage (not validated) · no trade was placed</i>"]
+    return "\n".join(lines)
+
+
+def tp_breakeven_text(sig, digits: int = 2) -> str:
+    """Strategy 4 follow-up: +1R reached."""
+    return f"➖ +1R reached: move the stop to breakeven ({_px(sig.entry, digits)})"
+
+
+def tp_exit_text(sig, digits: int = 2) -> str:
+    """Strategy 4 follow-up: the paper trade ended."""
+    t = sig.trade
+    px = _px(t.exit_price, digits)
+    rr = "" if t.r_multiple is None else f" ({t.r_multiple:+.2f}R)"
+    return {"tp": f"🏁 Target hit at {px}{rr}. Trade closed",
+            "stop": f"❌ Stopped out at {px}{rr}",
+            "breakeven": f"➖ Closed at breakeven ({px}){rr}",
+            "trail": f"🔒 Trailing stop hit at {px}{rr}",
+            "weekend_close": f"🔔 Friday 16:45 New York: close at market ({px}){rr}",
+            "max_hold": f"⏱ 30 H4 candles held: close at market ({px}){rr}",
+            }.get(t.exit_reason or "", f"Closed at {px}{rr}")

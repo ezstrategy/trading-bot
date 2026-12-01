@@ -110,6 +110,8 @@ def test_signals_backtest_and_news(client, cfg, filled):
     st.save()
     d = client.get("/api/signals").json()
     assert d["stats"] == {"sent": 1, "closed": 1, "total_r": -1.0} and d["signals"][0]["entry"] == 2650.0
+    assert d["by_strategy"] == [{"strategy": "v1", "sent": 1, "open": 0, "closed": 1, "paper": 0, "total_r": -1.0}]
+    assert d["signals"][0]["sizing"] == "EXECUTABLE"
 
     assert client.get("/api/backtests").json()["reports"] == []
     assert client.post("/api/backtests/run", json={"source": "mt5", "mode": "nope"}).status_code == 400

@@ -583,6 +583,30 @@ def _news(cfg, fetch_text, now) -> int:
     return 0
 
 
+def _live_addons(cfg, s, eng, args) -> list:
+    """Extra strategies of ``engine.yaml`` ``live.extra_strategies`` (live/addons.py), sharing the engine's
+    Telegram notifier and open-risk ledger."""
+    from .live import addons as ad
+    live, out = cfg.engine.live, []
+    for name in live.extra_strategies:
+        if name == ad.PMH:
+            from .breakout.commands import live_inputs
+            from .breakout.config import load_breakout_config
+            bcfg = load_breakout_config(getattr(args, "config", None))
+            spec, equity, spread_now = live_inputs(getattr(args, "config", None), bcfg, s)
+            out.append(ad.PMHAddon.build(bcfg, s.collector, spec, eng, equity=equity, spread_now=spread_now,
+                                         point=s.symbol.point or None))
+        elif name == ad.TP:
+            from pathlib import Path
+            from .trendpullback.config import load_trendpullback_config
+            cdir = getattr(args, "config", None)
+            tcfg = load_trendpullback_config(Path(cdir) / "trendpullback.yaml" if cdir else None)
+            seed = ad.load_seed(cfg.data.storage.root, cfg.engine.instrument)
+            out.append(ad.TrendPullbackAddon(tcfg, s.collector, live.trend_pullback_history_days, seed,
+                                             live.extra_max_signal_age_minutes))
+    return out
+
+
 def _run_engine(cfg, s, args, now, fetch_text) -> int:
     from .live.engine import SignalEngine
     from .notify.telegram import ConsoleNotifier, TelegramNotifier
@@ -597,6 +621,9 @@ def _run_engine(cfg, s, args, now, fetch_text) -> int:
         return float(getattr(info, "balance", 0) or 0) or None
 
     eng = SignalEngine(cfg, s.collector, s.symbol, notifier, balance=balance, now=now, news_fetch=fetch_text)
+    eng.addons = _live_addons(cfg, s, eng, args)
+    names = ["london" if cfg.strategy.mode == "london" else cfg.strategy.mode] + [a.name for a in eng.addons]
+    print("Live strategies: " + ", ".join(names))
     if args.once:
         print(json.dumps(eng.cycle(), default=str))
         return 0

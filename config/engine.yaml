@@ -25,6 +25,14 @@ live:                             # python -m quant_engine run  (signals only, n
   daily_summary_time: "22:30"     # daily Telegram summary (local time below)
   summary_timezone: Asia/Kolkata
   balance_fallback: 500           # lot sizing balance if MT5 does not report one (owner's account, 2026-11-30)
+  # Owner 2026-12-01: run these as live PAPER signals next to strategy.mode (London breakout), same
+  # Telegram chat, strategy name on every message, one shared 0.5% / 1% risk ledger (live/addons.py).
+  #   pmh_breakout   = Strategy 3, previous-month high breakout (pmh_breakout.yaml; 20-day channel NOT included)
+  #   trend_pullback = Strategy 4, D1/H4 trend pullback (trendpullback.yaml)
+  # Remove a name to stop that strategy. ORION and swingbreak are not offered here (not approved for live).
+  extra_strategies: [pmh_breakout, trend_pullback]
+  trend_pullback_history_days: 1100   # M5 history kept for the D1 EMA200 warm-up (seeded from data/raw)
+  extra_max_signal_age_minutes: 30    # trend pullback: a signal is only sent within 30 min of its H4 close
 
 logging:
   level: INFO

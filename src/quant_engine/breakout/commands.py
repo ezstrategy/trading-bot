@@ -93,14 +93,9 @@ def status_cmd(cfg: AppConfig, config_dir: str | None, out: Callable[[str], None
     return 0
 
 
-def run_cmd(cfg: AppConfig, config_dir: str | None, session: Any, args: Any, now: Callable[[], pd.Timestamp] | None,
-            out: Callable[[str], None] = print) -> int:
-    """Start the paper service on an open MT5 session (live spec read from the broker)."""
-    from .service import BreakoutService
-    bcfg = load_breakout_config(config_dir)
-    if bcfg.mode == "off":
-        out("breakout.yaml mode is off: nothing to do.")
-        return 0
+def live_inputs(config_dir: str | None, bcfg: BreakoutConfig, session: Any,
+                out: Callable[[str], None] = print) -> tuple[InstrumentSpec, Callable, Callable]:
+    """Live instrument spec read from the broker, plus equity and current-spread readers (MT5 session)."""
     base = spec_for(config_dir, bcfg)
     info = session.client.call("symbol_info", session.symbol.name)
     acct = session.client.call("account_info", allow_none=True)
@@ -115,6 +110,19 @@ def run_cmd(cfg: AppConfig, config_dir: str | None, session: Any, args: Any, now
     def spread_now() -> float | None:
         t = session.client.call("symbol_info_tick", session.symbol.name, allow_none=True)
         return None if t is None else round(float(t.ask) - float(t.bid), 5)
+
+    return spec, equity, spread_now
+
+
+def run_cmd(cfg: AppConfig, config_dir: str | None, session: Any, args: Any, now: Callable[[], pd.Timestamp] | None,
+            out: Callable[[str], None] = print) -> int:
+    """Start the paper service on an open MT5 session (live spec read from the broker)."""
+    from .service import BreakoutService
+    bcfg = load_breakout_config(config_dir)
+    if bcfg.mode == "off":
+        out("breakout.yaml mode is off: nothing to do.")
+        return 0
+    spec, equity, spread_now = live_inputs(config_dir, bcfg, session, out)
 
     notifier = None
     if bcfg.mode == "live":
