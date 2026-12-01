@@ -306,3 +306,24 @@ code); negligible.
 - **Note (2026-12-01)**: `lb-account` on the EXP-020 natural-stop trades (PC, commit 67a6a23): since 2023
   695 paper signals (PF 1.32, +0.121R, 84.2R), 0 executable on $500; all history 2,154 paper (PF 1.26),
   39 executable (2015-2016), $500 -> $517. London breakout is paper-only on a $500 account at 0.5%.
+
+## EXP-024 (2026-12-01): "settle momentum" (COMEX-close intraday momentum), plan (written before the run)
+- **Hypothesis H1**: on XAUUSD the 08:20-08:50 New York return (r1, COMEX open + 08:30 US data) has the
+  same sign on average as the 13:00-13:30 New York return (r_last, into the COMEX settlement).
+  H0: slope of r_last on r1 is zero; the trading rule does no better than random direction.
+  Basis: intraday momentum (Gao et al. JFE 2018; Baltussen et al. JFE 2021; Shanghai gold futures).
+  Prior evidence against: EXP-014 (hour-to-hour correlation about 0).
+- **Spec**: project files strategy-research/SETTLE_MOMENTUM_SPEC.md, approved by the owner 2026-12-01.
+  Settings in `config/settlemom.yaml`; code `research/settlemom.py`.
+- **Data**: MT5 XAUUSD M5 2015-01-02 to 2026-11-27 (PC copy). Usable day = Mon-Fri with every M5 bar
+  08:20-13:30 New York present (others skipped and counted).
+- **Step A (go / no-go, no trading rules)**: OLS r_last on r1, per year, 2015-2022 and 2023+.
+  GO only if slope > 0 with t > 2 on 2015-2022 AND slope > 0 on 2023+. Otherwise report "no edge",
+  Step B is not run and nothing is built.
+- **Step B (only if GO)**: frozen rules, run once. Trade if |r1| >= median |r1| of the previous 60 usable
+  days; direction sign(r1); entry 13:00 M5 open (buy at ask); stop 0.5 x H1 ATR14 (Wilder, H1 built
+  from M5, closed by 13:00); exit 13:30 open; stop first if both in a bar. Costs: spread max($0.08, bar
+  spread) + $0.02 slippage per side, no commission, no swap. Periods 2015-2019, 2020-2022, 2023+ (main).
+  One pre-declared alternative: filter off (every usable day); both counted (Bonferroni x2).
+  Controls: random direction (1,000 resamples, same days and stops), always long, reversed.
+  Screening: PF > 1.3, DD < 10% at 0.5%, 200+ trades, above the 95th percentile of the random control.

@@ -1,0 +1,20 @@
+# Settle momentum 1.0.0 (EXP-024). Research settings; New York local times (DST-correct).
+# Approved by the owner 2026-12-01; do not change values after the EXP-024 run (log a new version).
+settlemom:
+  morning_start: "08:20"     # COMEX day-session open
+  morning_end: "08:50"       # end of the first half hour (r1 is known here)
+  trade_start: "13:00"       # entry (open of this M5 bar)
+  trade_end: "13:30"         # exit at the COMEX settlement (open of this M5 bar)
+  min_r1_percentile: 50      # GUESS: trade only when |r1| >= this percentile of the lookback
+  lookback_days: 60          # GUESS: usable days in the |r1| lookback (strictly before the day)
+  stop_atr_mult: 0.5         # GUESS: stop = 0.5 x H1 ATR14 (Wilder)
+  atr_period: 14
+  min_spread: 0.08           # owner's broker spread, $ per oz
+  slippage: 0.02             # $ per side
+  max_spread: 0.40           # skip the signal if the entry bar spread is above this
+  point: 0.01                # MT5 spread column is in points
+  account: 500.0
+  risk_pct: 0.5
+  min_lot_oz: 1.0            # 0.01 lot = 1 oz
+  random_resamples: 1000
+  seed: 24
