@@ -327,3 +327,14 @@ code); negligible.
   One pre-declared alternative: filter off (every usable day); both counted (Bonferroni x2).
   Controls: random direction (1,000 resamples, same days and stops), always long, reversed.
   Screening: PF > 1.3, DD < 10% at 0.5%, 200+ trades, above the 95th percentile of the random control.
+
+## EXP-024 result (2026-12-01, commit 8032e8a, run once on MT5 XAUUSD M5 2015-01-02 to 2026-11-27)
+- Usable days 3,010 of 3,087 weekdays (77 skipped for a missing bar in 08:20-13:30 New York).
+- **Step A: NO GO.** Slope of the 13:00-13:30 return on the 08:20-08:50 return:
+  2015-2022 -0.007 (robust t -0.45, n 2,010); 2023+ +0.049 (robust t 1.19, plain t 2.91, R² 0.8%, n 1,000);
+  2015-2019 -0.022 (t -1.02); 2020-2022 +0.008 (t 0.34). By year the sign flips (2019 -0.106, 2021 -0.041,
+  2026 +0.110); 2023-2025 slopes are about 0.01 with |t| < 0.5, so the 2023+ figure comes mostly from 2026.
+  The gap between plain and robust t in 2023+ means a few large-move days drive it.
+- Per the plan, Step B was not run and nothing is built. Output: reports/exp024/ (step_a.csv, summary.json).
+- **Classification: REJECTED** (no intraday momentum into the COMEX settlement in spot gold; consistent
+  with EXP-014).

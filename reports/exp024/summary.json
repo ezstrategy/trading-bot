@@ -1,0 +1,8 @@
+{
+  "data_first": "2015-01-02 07:00:00+00:00",
+  "data_last": "2026-11-27 06:25:00+00:00",
+  "weekdays_seen": 3087,
+  "usable_days": 3010,
+  "skipped_incomplete_window": 77,
+  "step_a_go": false
+}
