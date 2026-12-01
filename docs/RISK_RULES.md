@@ -31,16 +31,21 @@ lots, compounding) are always reported separately. London breakout: `python -m q
 --trades <costed trade csv>`.
 
 ## London breakout (owner: reduce from 2% to 0.5% or disable)
-Live signals (`strategy.mode: london`, `SignalEngine._london`): each side of the setup is sized with
-`size_signal`. Executable sides show lots; the others are marked **PAPER ONLY** with the reason. A setup
-with no executable side is still sent and followed as a paper signal (before: skipped). Only one side can
-fill, so the setup reserves the larger executable side's risk in the shared ledger, switches to the side
-that fills (or frees it if a paper side fills) and frees it when the day ends.
-
 Reduced to 0.5% through the shared setting above; it uses the same ledger, so it respects the 1% combined
 limit. Its natural stop (median about $14 since 2023) means 0.01 lot risks about 2.8% of $500, so on a
 $500 account almost every London signal is UNSIZABLE and runs as a paper signal (see the
 experiment log, 2026-11-30 entry).
+
+How the live London mode applies it (`live/engine.py`, `SignalEngine._london`, 2026-12-01):
+- At the 01:00 New York setup each side (buy stop / sell stop) is sized with `size_signal` at its own
+  stop (the other side of the Asian range). The setup is always sent: EXECUTABLE sides show the lots,
+  UNSIZABLE / BLOCKED sides are marked **PAPER ONLY** (whole message prefixed when no side is tradable).
+- Open risk: one cancels the other, so only one side can fill. The larger EXECUTABLE side is added to the
+  ledger at the setup (GUESS: a pending stop order counts as open risk, since it can fill unattended),
+  replaced by the filled side's risk when it triggers (removed if the filled side is paper), and removed
+  when the day ends (target, stop, breakeven, 16:00 NY close, cancelled). Risk is kept until the close
+  even after the stop moves to breakeven (conservative).
+- Paper sides are followed to the end like executable ones, so the paper record is complete.
 
 ## For the other strategy modules
 ```python

@@ -5,6 +5,7 @@ import pytest
 
 from quant_engine.config import LondonConfig, load_config
 from quant_engine.live.engine import SignalEngine
+from quant_engine.live.risk import BLOCKED, EXECUTABLE, UNSIZABLE, OpenRiskBook
 from quant_engine.live.state import CLOSED, EngineState
 from quant_engine.research.classics import lb_day_groups
 from quant_engine.research.events import regime_per_bar
@@ -135,51 +136,80 @@ def test_engine_started_after_the_breakout_does_not_send_late(tmp_path, bars, st
     assert sent.outcome.startswith("missed")
 
 
-def _setup_start(row):
+def _setup_time(row):
     setup = pd.Timestamp(row["entry_time"]).tz_convert("America/New_York").normalize() + pd.Timedelta(hours=1)
     return setup.tz_convert("UTC")
 
 
-def test_unsizable_setup_is_sent_and_followed_as_paper(tmp_path, bars, strat):
-    """Owner 2026-11-30: 0.01 lot over 0.5% -> PAPER ONLY, followed to the end, stop unchanged, no open risk."""
-    from quant_engine.live.risk import OpenRiskBook
+def _book(tmp_path):
+    return OpenRiskBook(tmp_path / "open_risk.json")
+
+
+def test_london_uses_half_percent_risk_and_one_percent_combined_limit(cfg):
+    """Owner 2026-11-30: London breakout reduced from 2% to 0.5%; combined open risk capped at 1%."""
+    assert cfg.engine.risk.per_trade_pct == 0.5 and cfg.engine.risk.max_open_risk_pct == 1.0
+
+
+def test_unsizable_setup_is_sent_and_followed_as_paper_only(tmp_path, bars, strat):
+    """Min lot over 0.5% -> PAPER ONLY, stop unchanged, followed to the end, never in the open-risk book."""
     row = _traded_day(bars, strat)
-    eng, clk, rec = _engine(tmp_path, bars, str(_setup_start(row).tz_localize(None)), balance=20.0)
-    eng.cycle()
-    text = rec.sent[0][0]
-    assert "PAPER ONLY" in text and "LONDON BREAKOUT SETUP" in text and "UNSIZABLE" in text
-    assert OpenRiskBook(tmp_path / "open_risk.json").total() == 0
-    _run_day(eng, clk, pd.Timestamp(row["exit_time"]) + pd.Timedelta(minutes=30))
+    setup = _setup_time(row)
+    eng, clk, rec = _engine(tmp_path, bars, str(setup.tz_localize(None)), balance=20.0)
+    held = []
+    while clk.now <= pd.Timestamp(row["exit_time"]) + pd.Timedelta(minutes=30):
+        eng.cycle()
+        held.append(_book(tmp_path).total())
+        clk.now += pd.Timedelta(minutes=5)
+    texts = [t for t, _ in rec.sent]
+    assert texts[0].startswith("📝 <b>PAPER ONLY</b>") and "LONDON BREAKOUT SETUP" in texts[0]
+    assert "UNSIZABLE" in texts[0] and "stop not changed" in texts[0]
+    trig = [t for t in texts if f"{row['side']} triggered" in t]
+    assert trig and "PAPER ONLY" in trig[0]
     (sent,) = EngineState(tmp_path / "signals").signals.values()
-    assert sent.status == CLOSED and sent.sizing == "UNSIZABLE" and sent.lots == 0
-    assert sent.r == pytest.approx(row["r"], abs=1e-4)              # paper result still tracked
-    assert sent.signal.stop_loss == pytest.approx(row["stop"])      # natural stop, never tightened
-    assert any(f"{row['side']} triggered" in t for t, _ in rec.sent[1:])
+    assert sent.sizing == UNSIZABLE and sent.lots == 0
+    assert sent.status == CLOSED and sent.r == pytest.approx(row["r"], abs=1e-4)   # paper record kept
+    assert sent.signal.stop_loss == pytest.approx(row["stop"])         # natural stop, never tightened
+    assert max(held) == 0
 
 
-def test_executable_setup_holds_half_percent_then_frees_it(tmp_path, bars, strat):
-    from quant_engine.live.risk import OpenRiskBook
+def test_executable_setup_holds_open_risk_until_the_day_ends(tmp_path, bars, strat):
     row = _traded_day(bars, strat)
-    eng, clk, rec = _engine(tmp_path, bars, str(_setup_start(row).tz_localize(None)))
-    eng.cycle()
-    held = OpenRiskBook(tmp_path / "open_risk.json").total()
-    assert 0 < held <= 0.005 * 10_000 + 1e-9                       # at most 0.5% of $10,000
-    assert "PAPER ONLY" not in rec.sent[0][0] and "(0.5% max risk" in rec.sent[0][0]
-    _run_day(eng, clk, pd.Timestamp(row["exit_time"]) + pd.Timedelta(minutes=30))
-    assert OpenRiskBook(tmp_path / "open_risk.json").total() == 0
-
-
-def test_combined_open_risk_limit_blocks_london(tmp_path, bars, strat):
-    """Another strategy already holds the full 1%: London becomes a paper signal, total stays at 1%."""
-    from quant_engine.live.risk import OpenRiskBook
-    row = _traded_day(bars, strat)
-    OpenRiskBook(tmp_path / "open_risk.json").add("orion", "x", 100.0)     # 1% of $10,000
-    eng, clk, rec = _engine(tmp_path, bars, str(_setup_start(row).tz_localize(None)))
-    eng.cycle()
-    assert "PAPER ONLY" in rec.sent[0][0] and "BLOCKED" in rec.sent[0][0]
-    assert OpenRiskBook(tmp_path / "open_risk.json").total() == pytest.approx(100.0)
+    setup = _setup_time(row)
+    balance = 10_000.0
+    eng, clk, rec = _engine(tmp_path, bars, str((setup - pd.Timedelta(minutes=10)).tz_localize(None)), balance)
+    held = []
+    while clk.now <= pd.Timestamp(row["exit_time"]) + pd.Timedelta(minutes=30):
+        eng.cycle()
+        held.append(_book(tmp_path).total())
+        clk.now += pd.Timedelta(minutes=5)
+    texts = [t for t, _ in rec.sent]
+    assert "PAPER ONLY" not in "".join(texts) and "0.5% max risk" in texts[0]
     (sent,) = EngineState(tmp_path / "signals").signals.values()
-    assert sent.sizing == "BLOCKED_OPEN_RISK"
+    assert sent.sizing == EXECUTABLE and sent.lots > 0
+    assert max(held) > 0 and max(held) <= 0.005 * balance + 1e-9      # one trade, at most 0.5%
+    assert held[-1] == 0                                              # released when the day ended
+
+
+def test_combined_open_risk_reduces_then_blocks_london(tmp_path, bars, strat):
+    """Risk already open elsewhere: London gets only the room left under 1%, else PAPER ONLY (BLOCKED)."""
+    row = _traded_day(bars, strat)
+    setup = _setup_time(row)
+    balance = 10_000.0
+    _book(tmp_path).add("other", "x", 70.0)                           # 0.7% open -> 0.3% room
+    eng, clk, rec = _engine(tmp_path, bars, str(setup.tz_localize(None)), balance)
+    eng.cycle()
+    (sent,) = EngineState(tmp_path / "signals").signals.values()
+    assert sent.sizing == EXECUTABLE and "combined limit" in sent.size_note
+    assert _book(tmp_path).total() <= 0.01 * balance + 1e-9           # never above 1%
+
+    tmp2 = tmp_path / "full"
+    OpenRiskBook(tmp2 / "open_risk.json").add("other", "x", 100.0)    # 1% already open
+    eng2, clk2, rec2 = _engine(tmp2, bars, str(setup.tz_localize(None)), balance)
+    eng2.cycle()
+    (sent2,) = EngineState(tmp2 / "signals").signals.values()
+    assert sent2.sizing == BLOCKED and sent2.lots == 0
+    assert "PAPER ONLY" in rec2.sent[0][0] and "BLOCKED" in rec2.sent[0][0]
+    assert OpenRiskBook(tmp2 / "open_risk.json").total() == 100.0     # nothing added
 
 
 def test_backtest_mode_london_uses_the_live_code(tmp_path, bars, strat, cfg):

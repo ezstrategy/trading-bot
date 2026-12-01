@@ -203,6 +203,12 @@ class CatalogConfig(BaseModel):
     folder: str = "catalog"
 
 
+class DashboardDataConfig(BaseModel):
+    """How much stored history the dashboard's Market page analyses."""
+
+    market_days: int = Field(60, gt=0)
+
+
 class DataConfig(BaseModel):
     storage: StorageConfig = Field(default_factory=StorageConfig)
     download: DownloadConfig = Field(default_factory=DownloadConfig)
@@ -213,6 +219,7 @@ class DataConfig(BaseModel):
         """Folder of the dataset catalog."""
         from pathlib import Path
         return str(Path(self.storage.root) / self.catalog.folder)
+    dashboard: DashboardDataConfig = Field(default_factory=DashboardDataConfig)
 
 
 # ---------------------------------------------------------------- strategy.yaml
