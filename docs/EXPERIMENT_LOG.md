@@ -372,3 +372,20 @@ code); negligible.
 - **Rulebook caveat, said now**: this is one fixed-rule pass with no fitting, so it is a screening
   result, not a validation. 2023+ is the window the owner chose after seeing other strategies' 2023+
   results, so it is not an untouched out-of-sample test; forward paper signals remain the clean test.
+
+## EXP-023 result (2026-12-01, commit dc18c44, run once on MT5 XAUUSD M5 2015-01-02 to 2026-11-27)
+- Rule hash 92b938b1b615 (repo config, SMA200). Data quality issues reported, not patched (spike 151,
+  gap 6, missing 200; 3,925 incomplete M15 not used). Rejected setups: counter_trend 1130, duplicate 986,
+  spread_vs_stop 196, sma_data_insufficient 155, gap_open 62, prev_day_missing 15, spread_wide 15,
+  after_cutoff 13, incomplete_data 1.
+- **2023+ (main)**: 461 trades, win 33.2%, PF 1.22, +0.096 R/trade, +44.5 R, max DD 14.5 R (7.1% at
+  0.5%), losing streak 15, t 1.72 (not significant at 5%). BUY 407 tr +0.092 R; SELL 54 tr +0.131 R.
+  Years: 2023 +11.9 R, 2024 -5.4 R, 2025 +20.6 R, 2026 +17.3 R. Asia 251 tr +0.173 R; London 69 tr
+  -0.041 R; overlap 107 tr -0.045 R; New York 34 tr +0.256 R.
+- **Full history**: 1045 trades, PF 1.07, +0.033 R/trade, max DD 34.3 R (16.3%), t 0.92.
+  2015-2019: 256 tr PF 0.91, -0.041 R. 2020-2022: 328 tr PF 1.00, +0.002 R.
+- **$500 account (shared rules)**: 98% of 2023+ signals UNSIZABLE; 9 executable trades, end $500.09.
+- **Class: REJECTED as specified** (fails screening in every window: PF <= 1.3; DD >= 10% outside
+  2023+). The 2023+ gain is positive but not statistically significant and is ~0 over 2015-2022.
+  No rule was changed after the run. Any variant (e.g. Asia-only) would be a new hypothesis tested on
+  data already seen, so it needs forward paper signals, not more backtests on this history.
