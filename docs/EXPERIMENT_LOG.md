@@ -395,3 +395,59 @@ code); negligible.
   (< 200), the gain is concentrated in 2025, 2026 is negative so far, and before 2023 the edge over random
   BUYs is small. No validation / walk-forward / out-of-sample split was run (this was the baseline only).
   Next, if the owner wants: forward paper signals, and the unified four-strategy test.
+
+## EXP-025 (2026-12-03): signals that catch big intraday moves, plan (written before the runs)
+Trigger: on 2026-12-03 gold moved sharply and the live engine (London breakout + S3 + S4) sent nothing;
+S3 and S4 are BUY-only and gold is in a D1 downtrend since Aug 2026. Owner asked for a signal that catches
+big moves like that. Rules below are fixed before any result is seen; each is run once, nothing tuned.
+Data: owner's MT5 XAUUSD M5 2015-01-02 to 2026-12-03 07:25 UTC. Costs: bar spread floored at 0.08 on
+every fill, commission 0, no swap. Same-candle stop and target: stop first.
+Windows: development 2015-2020, validation 2021-2022, main (owner's) 2023+. Screening (rulebook):
+2023+ PF > 1.3 and positive in development and validation and >= 200 trades over full history; otherwise
+REJECTED or RESEARCH REQUIRED. Four hypotheses are tested, so a single p ~ 0.05 is not enough (Bonferroni 0.0125).
+
+- **A. S4 sell mirror** (D1 EMA50 < EMA200, H4 EMA20 < EMA50, the same H4 candle touches EMA20 and closes
+  below the previous H4 low, SELL). Run as the frozen S4 backtester (trendpullback 1.0.0, unchanged) on a
+  price-mirrored copy of the M5 series (p' = 10000 - p, high/low swapped). Exact mirror for EMA/ATR rules;
+  GUESS/limitation: stops in the mirror trigger on bid instead of ask (spread ignored on the stop trigger,
+  slightly optimistic for shorts).
+- **B. S3 sell mirror** (D1 close below the previous calendar month's low, SELL, 1.5 x D1 ATR stop, 2R,
+  5 sessions). Frozen breakout backtester on the same mirrored series.
+- **C. Previous-day range breakout with the D1 trend (PDB)**. D1 = 17:00 New York days. Trend down when the
+  last completed D1 close < D1 EMA50 and EMA20 < EMA50 (up = mirror). From the day open to 12:00 New York,
+  the first M15 close below the previous D1 low (down trend) gives a SELL at the next M5 open; BUY mirror
+  above the previous D1 high. Stop = entry -/+ 0.5 x D1 ATR14 (GUESS: no natural level closer than the
+  broken range), target 2R, flat at 16:00 New York. Max one signal per day.
+- **D. Volatility-expansion continuation (VEC)**. An M15 candle between 03:00 and 12:00 New York whose range
+  >= 2 x M15 ATR14 (ATR up to the previous candle) and which closes in its outer 25% in the direction of the
+  D1 trend (as in C) gives an entry that way at the next M5 open; stop = the far end of that candle,
+  target 2R, flat at 16:00 New York. Max one signal per day. Low prior: EXP-014 and the big-move study found
+  expansion predicts volatility, not direction.
+All four are scored as paper signals and as executable on $500 / 0.5% ($2.50 per trade).
+
+## EXP-025 result (2026-12-03, run once per rule; output in reports/exp025/)
+What happened on 2026-12-03 (owner's MT5 M15, UTC): Asian range 3638.13-3678.89; gold broke above it at
+06:30, pulled back to 3647.85 by 08:30, then rallied from ~3652 (09:00) to 3759.77 (12:30), about +$100,
+AGAINST the D1 downtrend (D1 EMA20 < EMA50 since Aug 2026). The live London breakout produced a BUY at
+the 06:30 break (entry 3679.62, stop 3638.13, TP 3804.09), but the engine was started at 08:53 UTC, after
+the trigger, so it logged "missed (engine offline at setup)". None of rules A-D below would have signalled
+this day: they all follow the D1 trend, which was down.
+
+| rule | dev 2015-20 | validation 2021-22 | main 2023+ | full | $500 executable |
+|---|---|---|---|---|---|
+| A. S4 sell mirror | (2015-19 13 tr PF 3.08; 2020-22 27 tr PF 1.51) | | 9 tr, PF 0.67, -0.22R, worse than random sells (beats 25%) | 49 tr, PF 1.51 | 0 |
+| B. S3 sell mirror (prev-month low) | train 30 tr PF 1.16 | | 13 tr, PF 0.99, -0.00R | 43 tr, PF 1.10, t 0.24 | 0 |
+| B'. 20-day channel sell mirror | train 55 tr PF 1.36 | | 23 tr, PF 1.06 | 78 tr, PF 1.25, t 0.79 | 0 |
+| C. PDB prev-day breakout + D1 trend | 515 tr, PF 0.96, -0.017R | 190 tr, PF 0.94, -0.028R | 424 tr, PF 1.41, +0.149R, t 2.99, DD 15.7R | 1129 tr, PF 1.11 | 0 (median stop $19) |
+| D. VEC expansion candle + D1 trend | 751 tr, PF 1.00 | 286 tr, PF 1.15 | 539 tr, PF 1.00, +0.001R | 1576 tr, PF 1.03 | 317 (mostly pre-2021) |
+
+C by side: BUYs +73.2R over 754 trades, SELLs -24.3R over 375 trades (sells lost in every year 2016-2022).
+C by year: 2017 -14.4, 2018 -18.0, 2019 -3.2, 2021 -5.4, 2023 -5.3, 2024 +9.6, 2025 +35.4, 2026 +23.3.
+Notes: the mirror runs used the default instrument profile (the PC's my_broker profile is not in the repo);
+the real-price reruns reproduced EXP-TP1 (101 tr, PF 1.605) and EXP-022 (23 tr, PF 3.7) exactly. The
+breakout report's header ("BUY only") and swap-stress rows refer to the mirrored series and do not apply.
+
+Classification: A REJECTED (9 trades since 2023, negative). B REJECTED (no edge). D REJECTED (no edge,
+as expected from EXP-014). C REJECTED under the plan: it loses in development and validation; the 2023+
+gain is the 2024-2026 gold bull run on the BUY side (the same pattern as S3/S4), and its sell side, the
+part the owner asked for, loses overall. No rule goes to live signals.
