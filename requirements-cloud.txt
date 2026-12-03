@@ -1,0 +1,13 @@
+# Runtime dependencies for cloud mode (Render, Linux): no MetaTrader5, no Streamlit.
+# python -m quant_engine cloud   (see docs/CLOUD_DEPLOY.md)
+pandas>=2.1
+numpy>=1.26
+pyarrow>=15.0
+PyYAML>=6.0
+pydantic>=2.6
+python-dotenv>=1.0
+plotly>=5.20
+fastapi>=0.110
+uvicorn>=0.29
+Markdown>=3.5
+psycopg[binary]>=3.1

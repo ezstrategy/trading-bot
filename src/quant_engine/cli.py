@@ -26,6 +26,8 @@
     python -m quant_engine run [--dry-run] [--once]      (live signals to Telegram; never trades)
     python -m quant_engine news                           (refresh the economic calendar, show blocks)
     python -m quant_engine telegram-test                  (send a test message)
+    python -m quant_engine feed-check                     (QE_FEED=oanda|twelvedata: show the latest feed candles)
+    python -m quant_engine cloud                          (Render: dashboard + /health + live engine on a REST feed)
 
   Quant Lab data management (versioned research datasets, never modified):
     python -m quant_engine data-import FILE --timeframe M5 [--tz UTC|mt5_server|+02:00|Europe/London] [--source-name ...]
@@ -232,6 +234,12 @@ def build_parser() -> argparse.ArgumentParser:
     rn = sub.add_parser("run", help="live signal engine: watch MT5, send signals to Telegram (never trades)")
     rn.add_argument("--dry-run", action="store_true", help="print messages instead of sending to Telegram")
     rn.add_argument("--once", action="store_true", help="run one cycle and exit")
+    fc = sub.add_parser("feed-check", help="fetch the latest candles from the REST feed in feed.yaml / QE_FEED")
+    fc.add_argument("--count", type=int, default=6)
+    fc.add_argument("--days", type=int, default=3, help="history to download when the feed store is empty")
+    cl = sub.add_parser("cloud", help="cloud mode (Render): web dashboard + /health + live engine on a REST feed")
+    cl.add_argument("--port", type=int, default=None, help="default: $PORT or 10000")
+    cl.add_argument("--host", default="0.0.0.0")
     sub.add_parser("news", help="refresh the economic calendar and list upcoming blocks")
     sub.add_parser("telegram-test", help="send a test message to the Telegram chat in .env")
     di = sub.add_parser("data-import", help="import a CSV of historical candles as a new dataset version")
@@ -584,55 +592,62 @@ def _news(cfg, fetch_text, now) -> int:
 
 
 def _live_addons(cfg, s, eng, args) -> list:
-    """Extra strategies of ``engine.yaml`` ``live.extra_strategies`` (live/addons.py), sharing the engine's
-    Telegram notifier and open-risk ledger."""
-    from .live import addons as ad
-    live, out = cfg.engine.live, []
-    for name in live.extra_strategies:
-        if name == ad.PMH:
-            from .breakout.commands import live_inputs
-            from .breakout.config import load_breakout_config
-            bcfg = load_breakout_config(getattr(args, "config", None))
-            spec, equity, spread_now = live_inputs(getattr(args, "config", None), bcfg, s)
-            out.append(ad.PMHAddon.build(bcfg, s.collector, spec, eng, equity=equity, spread_now=spread_now,
-                                         point=s.symbol.point or None))
-        elif name == ad.TP:
-            from pathlib import Path
-            from .trendpullback.config import load_trendpullback_config
-            cdir = getattr(args, "config", None)
-            tcfg = load_trendpullback_config(Path(cdir) / "trendpullback.yaml" if cdir else None)
-            seed = ad.load_seed(cfg.data.storage.root, cfg.engine.instrument)
-            out.append(ad.TrendPullbackAddon(tcfg, s.collector, live.trend_pullback_history_days, seed,
-                                             live.extra_max_signal_age_minutes))
-    return out
+    """Extra strategies of ``engine.yaml`` ``live.extra_strategies`` (see :mod:`live.factory`)."""
+    from .live.factory import build_addons
+    return build_addons(cfg, s, eng, getattr(args, "config", None))
 
 
 def _run_engine(cfg, s, args, now, fetch_text) -> int:
-    from .live.engine import SignalEngine
+    from .live.factory import build_engine, strategy_names
     from .notify.telegram import ConsoleNotifier, TelegramNotifier
     notifier = None if args.dry_run else TelegramNotifier.from_env()
     if notifier is None:
         print("Dry run: messages are printed here" + ("" if args.dry_run else
               " (set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env to send them to Telegram)"))
         notifier = ConsoleNotifier(print)
-
-    def balance() -> float | None:
-        info = s.client.call("account_info", allow_none=True)
-        return float(getattr(info, "balance", 0) or 0) or None
-
-    eng = SignalEngine(cfg, s.collector, s.symbol, notifier, balance=balance, now=now, news_fetch=fetch_text)
-    eng.addons = _live_addons(cfg, s, eng, args)
-    names = ["london" if cfg.strategy.mode == "london" else cfg.strategy.mode] + [a.name for a in eng.addons]
-    print("Live strategies: " + ", ".join(names))
+    eng = build_engine(cfg, s, notifier, getattr(args, "config", None), now=now, news_fetch=fetch_text)
+    print("Live strategies: " + ", ".join(strategy_names(cfg, eng)))
     if args.once:
         print(json.dumps(eng.cycle(), default=str))
         return 0
-    print(f"Watching {s.symbol.name} on M5 (signals only, never trades). Ctrl+C to stop.")
+    source = "MT5" if not getattr(s, "is_feed", False) else s.feed_cfg.source
+    print(f"Watching {s.symbol.name} on M5 from {source} (signals only, never trades). Ctrl+C to stop.")
     try:
         eng.run_forever()
     except KeyboardInterrupt:
         print("Stopped.")
     return 0
+
+
+def _feed_cmd(cfg, args, now, fetch_text=None) -> int | None:
+    """``run`` / ``feed-check`` on a REST price feed (feed.yaml source or QE_FEED). None = use MT5."""
+    from .feeds.config import load_feed_config
+    from .feeds.http import FeedError
+    from .feeds.session import feed_app_config, open_feed_session
+    fcfg = load_feed_config(args.config)
+    if fcfg.is_mt5:
+        if args.cmd == "feed-check":
+            print("feed.yaml source is mt5: set QE_FEED=oanda or QE_FEED=twelvedata to check a REST feed.")
+            return 1
+        return None
+    cfg = feed_app_config(cfg, fcfg)
+    try:
+        if args.cmd == "feed-check":
+            s = open_feed_session(cfg, fcfg, now=now, warmup=False)
+            n = s.collector.refresh(force=True) if s.collector.m5.empty else 0
+            if s.collector.m5.empty:
+                s.collector.warmup(history_days=args.days)
+                n = len(s.collector.m5)
+            last = s.collector.latest_bars(Timeframe.M5, args.count)
+            print(json.dumps(s.collector.status(), indent=2))
+            print(f"{n} candles downloaded. Last {len(last)} closed M5 candles (time = open, UTC):")
+            print(last[["time", "open", "high", "low", "close", "spread"]].to_string(index=False))
+            return 0 if len(last) else 1
+        with open_feed_session(cfg, fcfg, now=now) as s:
+            return _run_engine(cfg, s, args, now, fetch_text)
+    except FeedError as exc:
+        print(f"Feed error: {exc}", file=sys.stderr)
+        return 1
 
 
 def run(argv: Sequence[str] | None = None, mt5_module: Any | None = None,
@@ -643,6 +658,9 @@ def run(argv: Sequence[str] | None = None, mt5_module: Any | None = None,
     args = build_parser().parse_args(argv)
     if args.cmd == "dashboard":
         return _dashboard(args.config, args.port, args.classic, not args.no_browser)
+    if args.cmd == "cloud":
+        from .cloud.app import serve_cloud
+        return serve_cloud(args.config, args.host, args.port)
     try:
         cfg = load_config(args.config)
     except ConfigError as exc:
@@ -887,6 +905,11 @@ def run(argv: Sequence[str] | None = None, mt5_module: Any | None = None,
         print("Sent." if ok else "Telegram refused the message (check the token, chat id, and that you "
               "pressed Start in the bot chat).")
         return 0 if ok else 1
+
+    if args.cmd in ("run", "feed-check") and mt5_module is None:
+        rc = _feed_cmd(cfg, args, now, fetch_text)
+        if rc is not None:
+            return rc
 
     try:
         with open_session(cfg, mt5_module=mt5_module, now=now) as s:

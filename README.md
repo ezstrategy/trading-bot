@@ -300,3 +300,10 @@ dropped connections and failed logins. GitHub Actions runs it on every push.
 5. **Phase 5 – Telegram signals and follow-ups** (done)
 6. **Phase 6 – news filter and dashboard Signals/Backtest/News tabs** (done)
 7. Next – run the backtest on real history, tune the score weights from its results, then other pairs
+
+## Running without the PC (cloud, Render free plan)
+
+The same live paper-signal engine can run on Render with a free OANDA demo (or Twelve Data) price feed
+instead of MT5, with a password-protected dashboard, `/health` for UptimeRobot and its state kept in a free
+Neon Postgres. Step-by-step setup: [docs/CLOUD_DEPLOY.md](docs/CLOUD_DEPLOY.md). MT5 stays the default on
+the PC (`config/feed.yaml` `source: mt5`; only `QE_FEED` switches feeds).
