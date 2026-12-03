@@ -49,8 +49,18 @@ class TimeframesConfig(BaseModel):
 
 class RiskConfig(BaseModel):
     per_trade_pct: float = Field(0.5, gt=0, le=5)
-    # owner rule 2026-11-27: skip a signal when the minimum lot would risk more than per_trade_pct
+    # owner 2026-11-30: combined open risk across all strategies never above this (live/risk.py)
+    max_open_risk_pct: float = Field(1.0, gt=0, le=10)
+    open_risk_file: str = "data/open_risk.json"
+    leverage: float = Field(500.0, gt=0)
+    # legacy flag for live.sizing.lot_size callers; live/risk.size_signal marks such signals UNSIZABLE
     skip_if_min_lot_over: bool = True
+
+    @model_validator(mode="after")
+    def _open_cap_covers_one_trade(self) -> "RiskConfig":
+        if self.max_open_risk_pct < self.per_trade_pct:
+            raise ValueError("risk.max_open_risk_pct must be >= risk.per_trade_pct")
+        return self
 
 
 class LoggingConfig(BaseModel):
@@ -71,6 +81,10 @@ class LiveConfig(BaseModel):
     daily_summary_time: str = "22:30"
     summary_timezone: str = "Asia/Kolkata"
     balance_fallback: float = Field(10000.0, gt=0)      # used only if MT5 gives no account balance
+    # extra strategies run next to strategy.mode (live/addons.py; owner 2026-12-01)
+    extra_strategies: list[Literal["pmh_breakout", "trend_pullback"]] = Field(default_factory=list)
+    trend_pullback_history_days: int = Field(1100, ge=100)   # D1 EMA200 x3 warm-up needs ~600 trading days
+    extra_max_signal_age_minutes: float = Field(30.0, gt=0)  # trend pullback: never send a signal older than this
 
 
 class EngineConfig(BaseModel):
@@ -176,12 +190,40 @@ class QualityConfig(BaseModel):
     daily_break_utc: tuple[int, int] = (20, 23)
     max_spike_atr: float = Field(15.0, gt=0)
     max_tick_spread: float = Field(5.0, gt=0)
+    # Open far from the previous close (x recent median candle range). Weekend gaps are real, so
+    # this is only a warning. 0 turns the check off.
+    max_gap_atr: float = Field(20.0, ge=0)
+    # Prices outside [low, high] are impossible for the instrument (bad tick / wrong scaling).
+    price_bounds: tuple[float, float] | None = None
+    # Issue kinds that make a dataset version unusable for research until the owner decides
+    # (loading it then needs allow_issues=True). Missing candles and spikes are reported only.
+    blocking_issues: list[str] = Field(default_factory=lambda: [
+        "not_utc", "unsorted", "duplicate", "misaligned", "nan", "non_positive", "invalid_ohlc",
+        "out_of_bounds", "unparseable_row"])
+
+
+class CatalogConfig(BaseModel):
+    """Versioned research datasets (``data/catalog``), see :mod:`quant_engine.data.catalog`."""
+    folder: str = "catalog"
+
+
+class DashboardDataConfig(BaseModel):
+    """How much stored history the dashboard's Market page analyses."""
+
+    market_days: int = Field(60, gt=0)
 
 
 class DataConfig(BaseModel):
     storage: StorageConfig = Field(default_factory=StorageConfig)
     download: DownloadConfig = Field(default_factory=DownloadConfig)
     quality: QualityConfig = Field(default_factory=QualityConfig)
+    catalog: CatalogConfig = Field(default_factory=CatalogConfig)
+
+    def catalog_root(self) -> str:
+        """Folder of the dataset catalog."""
+        from pathlib import Path
+        return str(Path(self.storage.root) / self.catalog.folder)
+    dashboard: DashboardDataConfig = Field(default_factory=DashboardDataConfig)
 
 
 # ---------------------------------------------------------------- strategy.yaml

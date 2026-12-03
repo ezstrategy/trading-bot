@@ -274,3 +274,124 @@ code); negligible.
   beyond the stop on slippage/spread, see report note). Back-test only; not a forecast.
 - **Class**: unchanged, "promising, needs forward validation". The natural stop becomes the reference
   rule set going forward (owner rule); the capped original stays logged as EXP-016.
+
+## EXP-021 (2026-11-27): regime behaviour study on H1 instead of H4, plan (written before the run)
+- **Owner ask**: "why our 3 mode strategy not worked?" then "So use h1". The 3-mode idea (bull: buy the dip,
+  bear: sell the rally, sideways: fade breakouts) needs gold to behave differently per regime. EXP-014 found
+  no difference with the H4 regime. Hypothesis: a faster H1 regime does separate behaviour.
+- **Test**: the EXP-014 study unchanged except the regime is worked out on H1 (same regime4 settings,
+  counted in H1 candles: EMA 50, slope over 10 candles, etc.; labels used only after the H1 candle closes).
+  `python -m quant_engine study --regime-tf H1`, MT5 XAUUSD M5, development part only (first 60% of 2020+,
+  about 2020-01 to 2024-02, same as EXP-014). One run, no settings changed after it.
+- **Pass bar (fixed now, before costs)**: H1 regimes "behave differently" only if at least one of:
+  (a) a drift cell with |t| >= 3.0 (about 5% after Bonferroni over the 16 regime x session cells);
+  (b) a breakout or sweep row with >= 500 decided cases and >= 55% first-way;
+  (c) a last-hour vs next-hour correlation of |r| >= 0.05 in a regime;
+  and the effect must point the way the matching mode needs (continuation in bull / bear, reversal in
+  sideways). If none passes: stop, the 3 modes are not backtested on H1 (rule 7, no fishing).
+- **If it passes**: one pre-registered 3-mode backtest with the H1 regime, costs included, 2023+ as the
+  owner's main window and full history secondary; plan written in this log before that run.
+
+## 2026-11-30: account rules (owner decisions) applied to the London breakout (not a new strategy test)
+- Owner: $500 at 1:500, 0.5% per trade, at most 1% combined open risk across all strategies, UNSIZABLE
+  signals kept as paper, stops never tightened, paper and executable results reported separately; London
+  breakout reduced from 2% to 0.5%. Code `live/risk.py`, rules `docs/RISK_RULES.md`.
+- Pre-check on the EXP-016 capped trade list (`lb-account`, research_data/exp016_trades_original.csv):
+  since 2023 all 695 signals are UNSIZABLE on $500 (smallest stop $3.15 > $2.50 for 0.01 lot); paper
+  695 trades, PF 1.24, +0.105R. All history: 39 executable (2015-2016 small stops), 2,115 paper. The
+  natural-stop list (EXP-020, stops wider) can only be more UNSIZABLE; to be re-run on the PC with
+  `lb-account --trades reports/lb_natural_mt5_exp020/trades_natural.csv`.
+- 0.01 lot fits 0.5% only when the stop (plus costs) is under $2.50 per oz on $500; at the natural stop's
+  median ($14.40 since 2023) the account would need about $2,900, and about $13,000 for 95% of signals.
+
+## EXP-022 (2026-11-27, renumbered 2026-11-30 from EXP-021, which the H1 regime study also used): long-only D1 breakouts, reproduction plan (written before any real-data run)
+- **Source**: owner spec "LONG-ONLY BREAKOUT STRATEGY" (2026-11-27). The owner calls earlier
+  previous-month / 20-day breakout results "preliminary research findings" from outside this log;
+  they are not in this repository and are not relied on. This experiment reproduces them
+  independently with the exact rules.
+- **Hypothesis**: after a completed D1 close above (A) the previous calendar month's high or (B) the
+  previous 20 D1 highs, gold drifts up enough over 5 sessions that a 1.5 x ATR stop / 2R target BUY
+  has positive expectancy after spread, slippage and swap.
+- **Rules (fixed, version 1.0.0, rule hashes in the report)**: docs/BREAKOUT_ARCHITECTURE.md sections
+  4-5. Reset: A once per calendar month (`new_month`), B after a D1 close back at or below the
+  channel (`close_below_level`). Nothing will be changed to improve results (spec section 10).
+- **Data**: the owner's MT5 XAUUSD M5 history 2015 onward (stored bars or a catalog version), D1 built
+  from M5 (NY 17:00 day). Quality report included. No synthetic data in any reported number.
+- **Costs**: data spread, floor $0.08 (owner); 2-point slippage per fill; commission 0 (owner); swap
+  from the broker spec read with `mt5-instrument` (if missing: reported as NOT INCLUDED + stress row).
+- **Windows**: main 2023+ (owner); full history secondary; 2015-2018 / 2019-2022 / 2023+; train <2023 /
+  test >=2023; walk-forward 3y/1y with no candidates (fixed rules). Neighbourhood table information only.
+- **Screening (rulebook)**: PF > 1.3, max DD < 10% at 0.5% risk, >= 200 trades. Monthly breakouts give
+  roughly 12-15 signals a year for A, so A cannot reach 200 trades in any window: it can at most be
+  RESEARCH REQUIRED on sample size, whatever the result. Said now, before the run.
+- **Sizing**: shared risk engine, 0.5% per trade, 1% combined, correlated A+B = one budget, $500 and
+  $10,000 accounts; skipped signals reported. Expected before the run: with D1 ATR stops of roughly
+  $40-90, 0.01 lot risks about $40-90 = 8-18% of $500, so on a $500 account nearly every signal is
+  skipped at 0.5% risk.
+- **Run**: `breakout_backtest.bat` once on the PC. Result to be added below as "EXP-022 result".
+
+## 2026-11-30: EXP-022 amended before any run (Strategy 3 replaces Strategy A)
+- Owner approved Strategy 3 (previous-month high breakout, `pmh_breakout` 1.0.0, `config/pmh_breakout.yaml`)
+  and asked that it replace Strategy A in the breakout module; the 20-day channel stays as written above.
+- Rules that differ from Strategy A: max spread $0.50 with a 15-minute wait, then the signal expires
+  (A: $1.00, no wait); a signal is issued live only within 2 h of the D1 close; break-even, trailing,
+  re-entry and all filters are built but OFF. Level, entry, 1.5 x ATR stop, 2R target, 5 sessions unchanged.
+- Account: $500 at 1:500, 0.5% per trade, 1% combined across all strategies (docs/RISK_RULES.md);
+  UNSIZABLE and BLOCKED_OPEN_RISK signals are paper only. Paper and executable results reported apart.
+- Not run. No optimisation until all four strategies are integrated (owner). Missing history (for
+  example 2015-2019 on the PC) is to be reported in the data section of the report, not filled in.
+
+
+## EXP-022 result (2026-12-01, commit 4e0e980, run once on MT5 XAUUSD 2015-01-02 to 2026-11-27)
+- **Run**: `breakout-backtest --profile my_broker` (full options), owner's PC, stored M5 bars
+  (835,394 candles, 3,072 D1 built from M5, 1 incomplete; no month short of data; quality issues reported,
+  nothing patched). Output copied unedited to `docs/results/EXP-022_breakout_report.md`. Run once; no
+  setting changed before or after.
+- **Costs**: data spread (floor 0.08), slippage 0.02 per fill, commission 0. **Swap not included**: the
+  stored `my_broker` profile has no swap. MT5 quoted swap long -12.6 / short -4.6 points (read during the
+  run, not used). Stress row at a guessed -50 points/lot/night is shown and stays positive.
+- **Strategy 3 (`pmh_breakout` 1.0.0)**: full history 60 trades, PF 2.27, +0.325R, t 2.55, max DD 3.96R;
+  2023+ 23 trades, PF 3.7, +0.602R. Blocks: 2015-2018 PF 2.51 (16 trades), 2019-2022 PF 1.29 (21),
+  2023+ PF 3.7 (23). Walk-forward test years positive in 8 of 9 (2022 negative). Neighbourhood stable
+  (PF 2.08-2.53). 38 of 60 trades end on the 5-session time exit (9 TP, 13 SL). 1 signal expired on spread.
+- **20-day channel (`channel_20d` 1.0.0)**: full 117 trades, PF 1.62, +0.211R, t 2.2, max DD 6.09R;
+  2023+ 47 trades, PF 2.72, +0.501R. But before 2023 there is no edge: train PF 1.04 (+0.016R, 70 trades),
+  2015-2018 PF 0.74. 70 of 117 trades end on the time exit.
+- **Overlap**: same breakout day 44 times (only S3 16, only channel 73).
+- **Account**: $500 at 0.5%: 0 executable, all 177 signals UNSIZABLE (paper only). $10,000: 2023+ 25 taken,
+  +4.9%, max DD 1.5%; full history 97 taken, +6.5%, max DD 2.4%.
+- **Rulebook screening**: PF > 1.3 yes (both, full and 2023+); DD < 10% at 0.5% yes; >= 200 trades **no**
+  (60 and 117). Not an untouched out-of-sample test: 2023+ was chosen by the owner after earlier research.
+- **Caveat**: long-only 5-day holds in 2019-2025, a strong gold uptrend; most trades exit on time, so the
+  result may be mostly market drift rather than a breakout edge. Not yet compared with random long entries
+  of the same holding time.
+- **Classification (rule 14)**: Strategy 3 **B. RESEARCH REQUIRED** (consistent sign across blocks and
+  walk-forward, but 60 trades and no drift benchmark). 20-day channel **B. RESEARCH REQUIRED**, weak: no
+  edge before 2023, so its result rests on the recent trend. Neither is validated for paper trading yet.
+  No optimisation done (owner: only after all four strategies are integrated).
+- **Note (2026-12-01)**: `lb-account` on the EXP-020 natural-stop trades (PC, commit 67a6a23): since 2023
+  695 paper signals (PF 1.32, +0.121R, 84.2R), 0 executable on $500; all history 2,154 paper (PF 1.26),
+  39 executable (2015-2016), $500 -> $517. London breakout is paper-only on a $500 account at 0.5%.
+
+## EXP-TP1 (2026-12-01): Strategy 4 D1/H4 trend pullback, baseline real-data run (rules frozen, one run)
+- **Hypothesis**: in a D1 uptrend (EMA50 > EMA200), an H4 candle that dips to EMA20 and closes above the
+  previous H4 high marks the end of a pullback, so BUYs there beat random BUYs in the same trend.
+- **Rules**: exactly the owner-approved spec (PR #12, `config/trendpullback.yaml` v1.0.0): same-candle touch,
+  1.5 x H4 ATR stop, 2R, break-even at 1R, Friday 16:45 NY close, all filters off. Nothing tuned.
+- **Data/costs**: owner's MT5 XAUUSD M5 2015-01-02 to 2026-11-27 (835,394 bars, ~70k per year, no missing
+  year). Our NY-close H4 matched the broker's H4 on 100% of 18,365 candles (`align`). Entry at ask (bar
+  spread, floored 0.08; median bar spread 0.16), exits at bid, commission 0. No swap, no extra slippage.
+- **Command**: `python -m quant_engine.trendpullback backtest --m5 data/raw/XAUUSD/M5.parquet --out reports/trendpullback`
+  (output committed: reports/trendpullback/report.json, trades.csv). Signals start 2017 (EMA200 x 3 warm-up).
+- **Result, 2023+ (owner's primary window)**: 101 trades, win 42.6%, PF 1.61, +0.24R/trade, +24.1R,
+  max DD 6.4R (3.2% at 0.5% risk), +12.6% at 0.5% fixed-fractional, longest losing streak 6. Random BUYs
+  with the same exits averaged +6.3R; the strategy beat all 20 random runs. By year: 2023 +1.2R, 2024 +6.4R,
+  2025 +19.5R, 2026 YTD -3.0R (12 trades). 2025 alone is 81% of the 2023+ gain.
+- **Full history (secondary)**: 219 trades, PF 1.32, +0.135R, +29.6R, max DD 13.0R (6.3%). 2017-2019:
+  PF 1.12, +3.0R (equal to random, beat 50% of runs). 2020-2022: PF 1.09, +2.5R (beat 65% of runs).
+- **$500 account**: 0 executable trades. Median stop $19.50 since 2023, so 0.01 lot risks ~3.9% of $500
+  (limit 0.5%). Every signal is UNSIZABLE (paper). About $3,900 equity is needed for the median signal.
+- **Classification (rulebook)**: RESEARCH REQUIRED. 2023+ passes PF > 1.3 and DD < 10% but has 101 trades
+  (< 200), the gain is concentrated in 2025, 2026 is negative so far, and before 2023 the edge over random
+  BUYs is small. No validation / walk-forward / out-of-sample split was run (this was the baseline only).
+  Next, if the owner wants: forward paper signals, and the unified four-strategy test.

@@ -36,10 +36,12 @@ class SentSignal:
     r: float | None = None
     alerts: list[str] = field(default_factory=list)   # news event times already alerted
     extra: dict = field(default_factory=dict)          # mode-specific data (london: lots per side)
+    sizing: str = "EXECUTABLE"     # EXECUTABLE, or UNSIZABLE / BLOCKED_OPEN_RISK = paper signal (live/risk.py)
 
     @property
     def key(self) -> str:
-        return self.signal.time.isoformat()
+        """State key: the signal time, or ``strategy|id`` for the extra strategies (``extra["key"]``)."""
+        return self.extra.get("key") or self.signal.time.isoformat()
 
     def to_dict(self) -> dict:
         d = asdict(self)
