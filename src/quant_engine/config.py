@@ -81,6 +81,10 @@ class LiveConfig(BaseModel):
     daily_summary_time: str = "22:30"
     summary_timezone: str = "Asia/Kolkata"
     balance_fallback: float = Field(10000.0, gt=0)      # used only if MT5 gives no account balance
+    # extra strategies run next to strategy.mode (live/addons.py; owner 2026-12-01)
+    extra_strategies: list[Literal["pmh_breakout", "trend_pullback"]] = Field(default_factory=list)
+    trend_pullback_history_days: int = Field(1100, ge=100)   # D1 EMA200 x3 warm-up needs ~600 trading days
+    extra_max_signal_age_minutes: float = Field(30.0, gt=0)  # trend pullback: never send a signal older than this
 
 
 class EngineConfig(BaseModel):
@@ -203,6 +207,12 @@ class CatalogConfig(BaseModel):
     folder: str = "catalog"
 
 
+class DashboardDataConfig(BaseModel):
+    """How much stored history the dashboard's Market page analyses."""
+
+    market_days: int = Field(60, gt=0)
+
+
 class DataConfig(BaseModel):
     storage: StorageConfig = Field(default_factory=StorageConfig)
     download: DownloadConfig = Field(default_factory=DownloadConfig)
@@ -213,6 +223,7 @@ class DataConfig(BaseModel):
         """Folder of the dataset catalog."""
         from pathlib import Path
         return str(Path(self.storage.root) / self.catalog.folder)
+    dashboard: DashboardDataConfig = Field(default_factory=DashboardDataConfig)
 
 
 # ---------------------------------------------------------------- strategy.yaml

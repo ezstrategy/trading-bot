@@ -36,6 +36,17 @@ limit. Its natural stop (median about $14 since 2023) means 0.01 lot risks about
 $500 account almost every London signal is UNSIZABLE and runs as a paper signal (see the
 experiment log, 2026-11-30 entry).
 
+How the live London mode applies it (`live/engine.py`, `SignalEngine._london`, 2026-12-01):
+- At the 01:00 New York setup each side (buy stop / sell stop) is sized with `size_signal` at its own
+  stop (the other side of the Asian range). The setup is always sent: EXECUTABLE sides show the lots,
+  UNSIZABLE / BLOCKED sides are marked **PAPER ONLY** (whole message prefixed when no side is tradable).
+- Open risk: one cancels the other, so only one side can fill. The larger EXECUTABLE side is added to the
+  ledger at the setup (GUESS: a pending stop order counts as open risk, since it can fill unattended),
+  replaced by the filled side's risk when it triggers (removed if the filled side is paper), and removed
+  when the day ends (target, stop, breakeven, 16:00 NY close, cancelled). Risk is kept until the close
+  even after the stop moves to breakeven (conservative).
+- Paper sides are followed to the end like executable ones, so the paper record is complete.
+
 ## For the other strategy modules
 ```python
 from quant_engine.live.risk import OpenRiskBook, size_signal

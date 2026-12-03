@@ -40,7 +40,8 @@ class SentSignal:
 
     @property
     def key(self) -> str:
-        return self.signal.time.isoformat()
+        """State key: the signal time, or ``strategy|id`` for the extra strategies (``extra["key"]``)."""
+        return self.extra.get("key") or self.signal.time.isoformat()
 
     def to_dict(self) -> dict:
         d = asdict(self)

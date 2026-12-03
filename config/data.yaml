@@ -30,3 +30,8 @@ quality:
 catalog:
   # Versioned, never-modified research datasets (Quant Lab, Phase 2). Inside storage.root.
   folder: catalog
+
+dashboard:
+  # The Market page builds structure features on this many days before the chosen time.
+  # The full history (2015+) takes many minutes; 60 days loads in seconds.
+  market_days: 60
