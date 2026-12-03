@@ -395,3 +395,47 @@ code); negligible.
   (< 200), the gain is concentrated in 2025, 2026 is negative so far, and before 2023 the edge over random
   BUYs is small. No validation / walk-forward / out-of-sample split was run (this was the baseline only).
   Next, if the owner wants: forward paper signals, and the unified four-strategy test.
+
+## EXP-LL1 (2026-12-03): does AUDUSD lead XAUUSD? (research only, not a strategy)
+- **Hypothesis** (owner, from an Instagram claim): "when gold is unclear, check AUDUSD; AUDUSD usually
+  reveals gold's next direction". Tested as: AUDUSD's return on bar t predicts gold's return on bar t+1..t+5.
+- **Data**: owner's MT5 broker bars (UTC), XAUUSD and AUDUSD joined on candle open time; a return only counts
+  between bars exactly one timeframe apart on both symbols. M5/M15/H1 2015-01-02..2026-12-03; M1 only
+  2026-08-11..2026-12-03 (broker M1 limit for gold). AUDUSD quality check flags "out_of_bounds" on every
+  bar because the checker's price bounds are gold's; spikes/gaps were not patched (rule 8).
+- **Method** (`python -m quant_engine.research.leadlag`, output committed in reports/leadlag_audusd/report.json):
+  lagged cross-correlation k = 0..5 both directions; same-bar correlation per day/week; a rule that trades
+  gold in AUDUSD's direction after a strong AUDUSD move (|1- or 2-bar return| > trailing 90th percentile,
+  threshold from earlier bars only), exit after 1 or 3 bars, optional "gold unclear" filter (gold's own move
+  below its trailing median). Cost 0.08 per trade, no commission, no swap. Fixed rules, one run, no tuning.
+- **Same-bar correlation, 2023+**: 0.38 (M5), 0.40 (M15), 0.42 (H1), 0.48 (M1). Full history 0.33-0.35.
+  Bars moving the same way: 63% (2023+), 61.5% (full). Daily M5 correlation below 0.2 on 11% of days and
+  negative on 2% (2023+); full history 22% and 7%. Weekly below 0.2: 4% (2023+), 16% (full).
+- **Lead, 2023+**: AUDUSD -> gold lag-1 correlation 0.010 (M1), 0.011 (M5), 0.009 (M15), -0.001 (H1).
+  The M5 value is above the noise band (0.004) but explains about 0.01% of gold's next move, and gold ->
+  AUDUSD shows a similar small value, consistent with closing-tick timing, not a real lead. Lags 2-5 are noise.
+- **Rule, 2023+**: gold followed AUDUSD's strong move on 47.2%-51.8% of trades across all 8 variants on
+  each timeframe. Net per trade is negative in 28 of 32 variants (M1, M5, M15, H1). The 4 positive ones
+  (best: H1 "gold unclear" hold 1, +$0.15/trade, t = 0.63; M15 1-bar hold 3, +$0.10, t = 1.25) are inside noise and all turn negative on full history.
+  The "gold unclear" filter does not help (no better than without it).
+- **Classification**: REJECTED. AUDUSD and gold move together at the same time but AUDUSD does not lead gold
+  on M1-H1. Nothing added to live signals.
+- **Extension (same day, coordinator relay of the owner's "yes")**: same frozen test with XAGUSD, EURUSD,
+  USDJPY and USDCHF as the "leader" (`--leader NAME`, output reports/leadlag_<name>/report.json). The broker
+  has no dollar index (USDX there is an ETF), so DXY was not tested. For USDJPY and USDCHF (USD is the base)
+  the rule trades gold the opposite way. Same data window and costs; M1 only 2026-08-11..2026-12-03.
+  - Same-bar correlation 2023+ (M5): silver +0.68, EURUSD +0.33, AUDUSD +0.38, USDCHF -0.32, USDJPY -0.26.
+    Silver is the closest partner (76% of M5 bars same direction; daily correlation below 0.2 on 5% of days).
+    For USDJPY/USDCHF the relationship flips to positive on 3-5% of days (2023+, M5).
+  - Lag-1 correlation (leader -> gold) is at most 0.014 in absolute value on M1-M15 for every leader, and the
+    reverse direction (gold -> leader) is similar, so no market moves first by a usable amount. On silver H1
+    the bigger number is gold -> silver (+0.069 in 2023+): if anything gold leads silver, not the other way.
+  - Rule: gold followed the leader's strong move on 46%-55% of trades in every variant (one outlier, silver
+    H1 2-bar + "gold unclear" hold 3: 60.9% on 202 trades). 280 variant/window results in all; the highest
+    t-statistic is 2.8 (silver M5 2023+), about what chance gives among 280 tries.
+  - Only pattern that was positive in both windows: USDJPY H1, 1-bar move, hold 3 bars (+$1.01 per trade
+    2023+, t 2.0; +$0.35 full, t 2.3). Checked by year blocks (post hoc, after seeing it): 2015-17 +$0.05,
+    2018-20 +$0.19, 2021-22 -$0.21, 2023-24 -$0.30, 2025-26 +$2.49. The gain comes from 2025-26 only, with a
+    54% follow rate, so it is not stable. Logged here only as a note; not proposed as a strategy.
+- **Classification (all five leaders)**: REJECTED. These markets move with gold at the same moment; none of
+  them reliably moves first on M1-H1 after a 0.08 spread. Nothing added to live signals.

@@ -25,3 +25,11 @@ USDJPY:
   broker_symbol: ""
   candidates: [USDJPY, USDJPYm, USDJPY.r, USDJPY.a, USDJPY+, USDJPY.i]
   pattern: '^USDJPY([._+\-]?[A-Za-z0-9]{0,4})?$'
+AUDUSD:
+  broker_symbol: ""
+  candidates: [AUDUSD, AUDUSDm, AUDUSD.r, AUDUSD.a, AUDUSD+, AUDUSD.i]
+  pattern: '^AUDUSD([._+\-]?[A-Za-z0-9]{0,4})?$'
+USDCHF:
+  broker_symbol: ""
+  candidates: [USDCHF, USDCHFm, USDCHF.r, USDCHF.a, USDCHF+, USDCHF.i]
+  pattern: '^USDCHF([._+\-]?[A-Za-z0-9]{0,4})?$'

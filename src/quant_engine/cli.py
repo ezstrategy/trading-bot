@@ -78,7 +78,7 @@ def _range(args: argparse.Namespace, default_days: int) -> tuple[pd.Timestamp, p
 
 
 # GUESS: usual 5-digit broker tick sizes; pass --point if your broker differs.
-POINTS = {"XAUUSD": 0.01, "XAGUSD": 0.001, "EURUSD": 0.00001, "GBPUSD": 0.00001, "USDJPY": 0.001}
+POINTS = {"XAUUSD": 0.01, "XAGUSD": 0.001, "EURUSD": 0.00001, "GBPUSD": 0.00001, "USDJPY": 0.001, "AUDUSD": 0.00001, "USDCHF": 0.00001}
 
 
 def build_parser() -> argparse.ArgumentParser:

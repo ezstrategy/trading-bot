@@ -1,0 +1,1024 @@
+{
+  "leader": "USDCHF",
+  "sign": -1,
+  "spread": 0.08,
+  "runs": [
+    {
+      "tf": "M1",
+      "start": "2026-08-11 14:08:00+00:00",
+      "end": "2026-12-03 07:30:00+00:00",
+      "bars": 107724,
+      "lags": [
+        {
+          "lag": 0,
+          "aud_leads_gold": -0.3203,
+          "gold_leads_aud": -0.3203,
+          "n": 107724,
+          "noise_band_95": 0.006
+        },
+        {
+          "lag": 1,
+          "aud_leads_gold": 0.0037,
+          "gold_leads_aud": 0.002,
+          "n": 107639,
+          "noise_band_95": 0.006
+        },
+        {
+          "lag": 2,
+          "aud_leads_gold": -0.0018,
+          "gold_leads_aud": -0.0049,
+          "n": 107554,
+          "noise_band_95": 0.006
+        },
+        {
+          "lag": 3,
+          "aud_leads_gold": 0.0084,
+          "gold_leads_aud": 0.0086,
+          "n": 107469,
+          "noise_band_95": 0.006
+        },
+        {
+          "lag": 4,
+          "aud_leads_gold": -0.0102,
+          "gold_leads_aud": 0.0006,
+          "n": 107384,
+          "noise_band_95": 0.006
+        },
+        {
+          "lag": 5,
+          "aud_leads_gold": 0.0066,
+          "gold_leads_aud": 0.0054,
+          "n": 107299,
+          "noise_band_95": 0.006
+        }
+      ],
+      "daily_breakdown": {
+        "periods": 99,
+        "median_corr": -0.36,
+        "pct_below_0.2": 100.0,
+        "pct_negative": 96.0,
+        "bars_same_direction_pct": 38.8
+      },
+      "weekly_breakdown": {
+        "periods": 17,
+        "median_corr": -0.422,
+        "pct_below_0.2": 100.0,
+        "pct_negative": 100.0,
+        "bars_same_direction_pct": 38.8
+      },
+      "follow_rule": {
+        "aud_move_1bar_hold_1": {
+          "trades": 10615,
+          "gold_followed_pct": 49.4,
+          "avg_gross_usd": -0.0119,
+          "avg_net_usd": -0.0919,
+          "total_net_usd": -975.66,
+          "avg_abs_gold_move_usd": 1.462,
+          "net_positive_pct": 47.2,
+          "t_stat_gross": -0.55
+        },
+        "aud_move_1bar_hold_1_gold_unclear": {
+          "trades": 3483,
+          "gold_followed_pct": 50.2,
+          "avg_gross_usd": 0.0169,
+          "avg_net_usd": -0.0631,
+          "total_net_usd": -219.64,
+          "avg_abs_gold_move_usd": 1.207,
+          "net_positive_pct": 47.8,
+          "t_stat_gross": 0.58
+        },
+        "aud_move_1bar_hold_3": {
+          "trades": 7530,
+          "gold_followed_pct": 49.3,
+          "avg_gross_usd": -0.02,
+          "avg_net_usd": -0.1,
+          "total_net_usd": -753.17,
+          "avg_abs_gold_move_usd": 2.361,
+          "net_positive_pct": 47.9,
+          "t_stat_gross": -0.51
+        },
+        "aud_move_1bar_hold_3_gold_unclear": {
+          "trades": 3028,
+          "gold_followed_pct": 50.3,
+          "avg_gross_usd": 0.0491,
+          "avg_net_usd": -0.0309,
+          "total_net_usd": -93.43,
+          "avg_abs_gold_move_usd": 2.077,
+          "net_positive_pct": 48.8,
+          "t_stat_gross": 0.92
+        },
+        "aud_move_2bar_hold_1": {
+          "trades": 10668,
+          "gold_followed_pct": 49.4,
+          "avg_gross_usd": 0.0019,
+          "avg_net_usd": -0.0781,
+          "total_net_usd": -832.66,
+          "avg_abs_gold_move_usd": 1.469,
+          "net_positive_pct": 47.0,
+          "t_stat_gross": 0.09
+        },
+        "aud_move_2bar_hold_1_gold_unclear": {
+          "trades": 3578,
+          "gold_followed_pct": 51.0,
+          "avg_gross_usd": 0.0085,
+          "avg_net_usd": -0.0715,
+          "total_net_usd": -255.78,
+          "avg_abs_gold_move_usd": 1.22,
+          "net_positive_pct": 48.1,
+          "t_stat_gross": 0.29
+        },
+        "aud_move_2bar_hold_3": {
+          "trades": 6679,
+          "gold_followed_pct": 50.1,
+          "avg_gross_usd": 0.0098,
+          "avg_net_usd": -0.0702,
+          "total_net_usd": -469.17,
+          "avg_abs_gold_move_usd": 2.418,
+          "net_positive_pct": 48.7,
+          "t_stat_gross": 0.23
+        },
+        "aud_move_2bar_hold_3_gold_unclear": {
+          "trades": 2931,
+          "gold_followed_pct": 50.9,
+          "avg_gross_usd": 0.0532,
+          "avg_net_usd": -0.0268,
+          "total_net_usd": -78.47,
+          "avg_abs_gold_move_usd": 2.14,
+          "net_positive_pct": 49.2,
+          "t_stat_gross": 0.95
+        }
+      },
+      "window": "2023+"
+    },
+    {
+      "tf": "M5",
+      "start": "2023-01-02 23:00:00+00:00",
+      "end": "2026-12-03 07:25:00+00:00",
+      "bars": 274470,
+      "lags": [
+        {
+          "lag": 0,
+          "aud_leads_gold": -0.3213,
+          "gold_leads_aud": -0.3213,
+          "n": 274470,
+          "noise_band_95": 0.0037
+        },
+        {
+          "lag": 1,
+          "aud_leads_gold": -0.0112,
+          "gold_leads_aud": -0.0021,
+          "n": 273419,
+          "noise_band_95": 0.0037
+        },
+        {
+          "lag": 2,
+          "aud_leads_gold": -0.0025,
+          "gold_leads_aud": -0.0049,
+          "n": 272380,
+          "noise_band_95": 0.0038
+        },
+        {
+          "lag": 3,
+          "aud_leads_gold": -0.0048,
+          "gold_leads_aud": 0.0023,
+          "n": 271342,
+          "noise_band_95": 0.0038
+        },
+        {
+          "lag": 4,
+          "aud_leads_gold": 0.0005,
+          "gold_leads_aud": -0.0026,
+          "n": 270305,
+          "noise_band_95": 0.0038
+        },
+        {
+          "lag": 5,
+          "aud_leads_gold": -0.0043,
+          "gold_leads_aud": -0.0016,
+          "n": 269269,
+          "noise_band_95": 0.0038
+        }
+      ],
+      "daily_breakdown": {
+        "periods": 1149,
+        "median_corr": -0.363,
+        "pct_below_0.2": 99.6,
+        "pct_negative": 97.2,
+        "bars_same_direction_pct": 38.3
+      },
+      "weekly_breakdown": {
+        "periods": 205,
+        "median_corr": -0.387,
+        "pct_below_0.2": 100.0,
+        "pct_negative": 99.5,
+        "bars_same_direction_pct": 38.3
+      },
+      "follow_rule": {
+        "aud_move_1bar_hold_1": {
+          "trades": 27444,
+          "gold_followed_pct": 49.4,
+          "avg_gross_usd": 0.0132,
+          "avg_net_usd": -0.0668,
+          "total_net_usd": -1833.89,
+          "avg_abs_gold_move_usd": 2.062,
+          "net_positive_pct": 47.2,
+          "t_stat_gross": 0.59
+        },
+        "aud_move_1bar_hold_1_gold_unclear": {
+          "trades": 8325,
+          "gold_followed_pct": 49.2,
+          "avg_gross_usd": -0.0559,
+          "avg_net_usd": -0.1359,
+          "total_net_usd": -1131.66,
+          "avg_abs_gold_move_usd": 1.748,
+          "net_positive_pct": 46.8,
+          "t_stat_gross": -1.73
+        },
+        "aud_move_1bar_hold_3": {
+          "trades": 19017,
+          "gold_followed_pct": 49.6,
+          "avg_gross_usd": 0.0209,
+          "avg_net_usd": -0.0591,
+          "total_net_usd": -1124.04,
+          "avg_abs_gold_move_usd": 3.374,
+          "net_positive_pct": 48.1,
+          "t_stat_gross": 0.47
+        },
+        "aud_move_1bar_hold_3_gold_unclear": {
+          "trades": 7312,
+          "gold_followed_pct": 50.3,
+          "avg_gross_usd": -0.0384,
+          "avg_net_usd": -0.1184,
+          "total_net_usd": -865.66,
+          "avg_abs_gold_move_usd": 3.054,
+          "net_positive_pct": 48.5,
+          "t_stat_gross": -0.64
+        },
+        "aud_move_2bar_hold_1": {
+          "trades": 27399,
+          "gold_followed_pct": 49.0,
+          "avg_gross_usd": 0.037,
+          "avg_net_usd": -0.043,
+          "total_net_usd": -1177.69,
+          "avg_abs_gold_move_usd": 2.103,
+          "net_positive_pct": 46.9,
+          "t_stat_gross": 1.6
+        },
+        "aud_move_2bar_hold_1_gold_unclear": {
+          "trades": 8254,
+          "gold_followed_pct": 49.2,
+          "avg_gross_usd": 0.0102,
+          "avg_net_usd": -0.0698,
+          "total_net_usd": -576.33,
+          "avg_abs_gold_move_usd": 1.772,
+          "net_positive_pct": 46.8,
+          "t_stat_gross": 0.3
+        },
+        "aud_move_2bar_hold_3": {
+          "trades": 16920,
+          "gold_followed_pct": 49.7,
+          "avg_gross_usd": 0.0367,
+          "avg_net_usd": -0.0433,
+          "total_net_usd": -732.79,
+          "avg_abs_gold_move_usd": 3.434,
+          "net_positive_pct": 48.4,
+          "t_stat_gross": 0.78
+        },
+        "aud_move_2bar_hold_3_gold_unclear": {
+          "trades": 6829,
+          "gold_followed_pct": 50.8,
+          "avg_gross_usd": -0.0144,
+          "avg_net_usd": -0.0944,
+          "total_net_usd": -644.92,
+          "avg_abs_gold_move_usd": 3.147,
+          "net_positive_pct": 49.5,
+          "t_stat_gross": -0.22
+        }
+      },
+      "window": "2023+"
+    },
+    {
+      "tf": "M5",
+      "start": "2015-01-02 07:00:00+00:00",
+      "end": "2026-12-03 07:25:00+00:00",
+      "bars": 832507,
+      "lags": [
+        {
+          "lag": 0,
+          "aud_leads_gold": -0.3048,
+          "gold_leads_aud": -0.3048,
+          "n": 832507,
+          "noise_band_95": 0.0021
+        },
+        {
+          "lag": 1,
+          "aud_leads_gold": -0.006,
+          "gold_leads_aud": -0.0038,
+          "n": 829343,
+          "noise_band_95": 0.0022
+        },
+        {
+          "lag": 2,
+          "aud_leads_gold": -0.0046,
+          "gold_leads_aud": -0.0041,
+          "n": 826195,
+          "noise_band_95": 0.0022
+        },
+        {
+          "lag": 3,
+          "aud_leads_gold": -0.0043,
+          "gold_leads_aud": 0.0,
+          "n": 823052,
+          "noise_band_95": 0.0022
+        },
+        {
+          "lag": 4,
+          "aud_leads_gold": 0.0007,
+          "gold_leads_aud": -0.0024,
+          "n": 819912,
+          "noise_band_95": 0.0022
+        },
+        {
+          "lag": 5,
+          "aud_leads_gold": -0.0024,
+          "gold_leads_aud": -0.0014,
+          "n": 816773,
+          "noise_band_95": 0.0022
+        }
+      ],
+      "daily_breakdown": {
+        "periods": 3479,
+        "median_corr": -0.373,
+        "pct_below_0.2": 99.7,
+        "pct_negative": 97.4,
+        "bars_same_direction_pct": 37.7
+      },
+      "weekly_breakdown": {
+        "periods": 623,
+        "median_corr": -0.394,
+        "pct_below_0.2": 100.0,
+        "pct_negative": 99.7,
+        "bars_same_direction_pct": 37.7
+      },
+      "follow_rule": {
+        "aud_move_1bar_hold_1": {
+          "trades": 83759,
+          "gold_followed_pct": 48.5,
+          "avg_gross_usd": 0.0033,
+          "avg_net_usd": -0.0767,
+          "total_net_usd": -6423.29,
+          "avg_abs_gold_move_usd": 1.17,
+          "net_positive_pct": 44.6,
+          "t_stat_gross": 0.41
+        },
+        "aud_move_1bar_hold_1_gold_unclear": {
+          "trades": 24406,
+          "gold_followed_pct": 49.3,
+          "avg_gross_usd": -0.0115,
+          "avg_net_usd": -0.0915,
+          "total_net_usd": -2233.07,
+          "avg_abs_gold_move_usd": 0.994,
+          "net_positive_pct": 45.0,
+          "t_stat_gross": -0.95
+        },
+        "aud_move_1bar_hold_3": {
+          "trades": 58469,
+          "gold_followed_pct": 48.7,
+          "avg_gross_usd": 0.011,
+          "avg_net_usd": -0.069,
+          "total_net_usd": -4034.83,
+          "avg_abs_gold_move_usd": 1.886,
+          "net_positive_pct": 46.3,
+          "t_stat_gross": 0.69
+        },
+        "aud_move_1bar_hold_3_gold_unclear": {
+          "trades": 21537,
+          "gold_followed_pct": 49.3,
+          "avg_gross_usd": -0.0058,
+          "avg_net_usd": -0.0858,
+          "total_net_usd": -1848.57,
+          "avg_abs_gold_move_usd": 1.722,
+          "net_positive_pct": 46.8,
+          "t_stat_gross": -0.26
+        },
+        "aud_move_2bar_hold_1": {
+          "trades": 83344,
+          "gold_followed_pct": 48.2,
+          "avg_gross_usd": 0.0117,
+          "avg_net_usd": -0.0683,
+          "total_net_usd": -5692.56,
+          "avg_abs_gold_move_usd": 1.185,
+          "net_positive_pct": 44.4,
+          "t_stat_gross": 1.4
+        },
+        "aud_move_2bar_hold_1_gold_unclear": {
+          "trades": 24095,
+          "gold_followed_pct": 49.2,
+          "avg_gross_usd": 0.0026,
+          "avg_net_usd": -0.0774,
+          "total_net_usd": -1863.95,
+          "avg_abs_gold_move_usd": 1.0,
+          "net_positive_pct": 44.6,
+          "t_stat_gross": 0.21
+        },
+        "aud_move_2bar_hold_3": {
+          "trades": 51855,
+          "gold_followed_pct": 48.8,
+          "avg_gross_usd": 0.0193,
+          "avg_net_usd": -0.0607,
+          "total_net_usd": -3148.67,
+          "avg_abs_gold_move_usd": 1.913,
+          "net_positive_pct": 46.5,
+          "t_stat_gross": 1.15
+        },
+        "aud_move_2bar_hold_3_gold_unclear": {
+          "trades": 20017,
+          "gold_followed_pct": 49.8,
+          "avg_gross_usd": 0.0126,
+          "avg_net_usd": -0.0674,
+          "total_net_usd": -1349.78,
+          "avg_abs_gold_move_usd": 1.76,
+          "net_positive_pct": 47.4,
+          "t_stat_gross": 0.52
+        }
+      },
+      "window": "full"
+    },
+    {
+      "tf": "M15",
+      "start": "2023-01-02 23:00:00+00:00",
+      "end": "2026-12-03 07:15:00+00:00",
+      "bars": 90905,
+      "lags": [
+        {
+          "lag": 0,
+          "aud_leads_gold": -0.3371,
+          "gold_leads_aud": -0.3371,
+          "n": 90905,
+          "noise_band_95": 0.0065
+        },
+        {
+          "lag": 1,
+          "aud_leads_gold": -0.0079,
+          "gold_leads_aud": -0.002,
+          "n": 89876,
+          "noise_band_95": 0.0065
+        },
+        {
+          "lag": 2,
+          "aud_leads_gold": -0.0024,
+          "gold_leads_aud": 0.0006,
+          "n": 88849,
+          "noise_band_95": 0.0066
+        },
+        {
+          "lag": 3,
+          "aud_leads_gold": 0.0097,
+          "gold_leads_aud": 0.0022,
+          "n": 87823,
+          "noise_band_95": 0.0066
+        },
+        {
+          "lag": 4,
+          "aud_leads_gold": 0.0032,
+          "gold_leads_aud": 0.0056,
+          "n": 86798,
+          "noise_band_95": 0.0067
+        },
+        {
+          "lag": 5,
+          "aud_leads_gold": -0.0066,
+          "gold_leads_aud": -0.0052,
+          "n": 85773,
+          "noise_band_95": 0.0067
+        }
+      ],
+      "daily_breakdown": {
+        "periods": 1013,
+        "median_corr": -0.373,
+        "pct_below_0.2": 99.7,
+        "pct_negative": 96.3,
+        "bars_same_direction_pct": 38.3
+      },
+      "weekly_breakdown": {
+        "periods": 205,
+        "median_corr": -0.403,
+        "pct_below_0.2": 100.0,
+        "pct_negative": 99.0,
+        "bars_same_direction_pct": 38.3
+      },
+      "follow_rule": {
+        "aud_move_1bar_hold_1": {
+          "trades": 9079,
+          "gold_followed_pct": 49.0,
+          "avg_gross_usd": 0.0356,
+          "avg_net_usd": -0.0444,
+          "total_net_usd": -402.79,
+          "avg_abs_gold_move_usd": 3.593,
+          "net_positive_pct": 47.6,
+          "t_stat_gross": 0.5
+        },
+        "aud_move_1bar_hold_1_gold_unclear": {
+          "trades": 2619,
+          "gold_followed_pct": 49.9,
+          "avg_gross_usd": 0.0665,
+          "avg_net_usd": -0.0135,
+          "total_net_usd": -35.36,
+          "avg_abs_gold_move_usd": 3.049,
+          "net_positive_pct": 48.2,
+          "t_stat_gross": 0.66
+        },
+        "aud_move_1bar_hold_3": {
+          "trades": 6286,
+          "gold_followed_pct": 50.0,
+          "avg_gross_usd": -0.0303,
+          "avg_net_usd": -0.1103,
+          "total_net_usd": -693.61,
+          "avg_abs_gold_move_usd": 5.846,
+          "net_positive_pct": 49.2,
+          "t_stat_gross": -0.22
+        },
+        "aud_move_1bar_hold_3_gold_unclear": {
+          "trades": 2313,
+          "gold_followed_pct": 50.4,
+          "avg_gross_usd": 0.0496,
+          "avg_net_usd": -0.0304,
+          "total_net_usd": -70.33,
+          "avg_abs_gold_move_usd": 5.393,
+          "net_positive_pct": 49.5,
+          "t_stat_gross": 0.26
+        },
+        "aud_move_2bar_hold_1": {
+          "trades": 9009,
+          "gold_followed_pct": 49.2,
+          "avg_gross_usd": 0.0565,
+          "avg_net_usd": -0.0235,
+          "total_net_usd": -211.97,
+          "avg_abs_gold_move_usd": 3.66,
+          "net_positive_pct": 47.8,
+          "t_stat_gross": 0.77
+        },
+        "aud_move_2bar_hold_1_gold_unclear": {
+          "trades": 2654,
+          "gold_followed_pct": 49.5,
+          "avg_gross_usd": -0.0448,
+          "avg_net_usd": -0.1248,
+          "total_net_usd": -331.26,
+          "avg_abs_gold_move_usd": 2.965,
+          "net_positive_pct": 47.8,
+          "t_stat_gross": -0.46
+        },
+        "aud_move_2bar_hold_3": {
+          "trades": 5574,
+          "gold_followed_pct": 50.3,
+          "avg_gross_usd": 0.0032,
+          "avg_net_usd": -0.0768,
+          "total_net_usd": -428.09,
+          "avg_abs_gold_move_usd": 5.988,
+          "net_positive_pct": 49.4,
+          "t_stat_gross": 0.02
+        },
+        "aud_move_2bar_hold_3_gold_unclear": {
+          "trades": 2183,
+          "gold_followed_pct": 50.1,
+          "avg_gross_usd": -0.1419,
+          "avg_net_usd": -0.2219,
+          "total_net_usd": -484.41,
+          "avg_abs_gold_move_usd": 5.422,
+          "net_positive_pct": 49.0,
+          "t_stat_gross": -0.74
+        }
+      },
+      "window": "2023+"
+    },
+    {
+      "tf": "M15",
+      "start": "2015-01-02 07:00:00+00:00",
+      "end": "2026-12-03 07:15:00+00:00",
+      "bars": 276841,
+      "lags": [
+        {
+          "lag": 0,
+          "aud_leads_gold": -0.2924,
+          "gold_leads_aud": -0.2924,
+          "n": 276841,
+          "noise_band_95": 0.0037
+        },
+        {
+          "lag": 1,
+          "aud_leads_gold": -0.009,
+          "gold_leads_aud": -0.0007,
+          "n": 273734,
+          "noise_band_95": 0.0037
+        },
+        {
+          "lag": 2,
+          "aud_leads_gold": 0.007,
+          "gold_leads_aud": -0.0017,
+          "n": 270629,
+          "noise_band_95": 0.0038
+        },
+        {
+          "lag": 3,
+          "aud_leads_gold": -0.0014,
+          "gold_leads_aud": -0.0002,
+          "n": 267525,
+          "noise_band_95": 0.0038
+        },
+        {
+          "lag": 4,
+          "aud_leads_gold": -0.005,
+          "gold_leads_aud": -0.0005,
+          "n": 264423,
+          "noise_band_95": 0.0038
+        },
+        {
+          "lag": 5,
+          "aud_leads_gold": -0.0027,
+          "gold_leads_aud": -0.003,
+          "n": 261322,
+          "noise_band_95": 0.0038
+        }
+      ],
+      "daily_breakdown": {
+        "periods": 3075,
+        "median_corr": -0.391,
+        "pct_below_0.2": 99.8,
+        "pct_negative": 97.5,
+        "bars_same_direction_pct": 37.6
+      },
+      "weekly_breakdown": {
+        "periods": 623,
+        "median_corr": -0.404,
+        "pct_below_0.2": 99.8,
+        "pct_negative": 99.5,
+        "bars_same_direction_pct": 37.6
+      },
+      "follow_rule": {
+        "aud_move_1bar_hold_1": {
+          "trades": 27931,
+          "gold_followed_pct": 48.5,
+          "avg_gross_usd": 0.0366,
+          "avg_net_usd": -0.0434,
+          "total_net_usd": -1213.48,
+          "avg_abs_gold_move_usd": 2.004,
+          "net_positive_pct": 46.3,
+          "t_stat_gross": 1.46
+        },
+        "aud_move_1bar_hold_1_gold_unclear": {
+          "trades": 7975,
+          "gold_followed_pct": 49.5,
+          "avg_gross_usd": 0.0314,
+          "avg_net_usd": -0.0486,
+          "total_net_usd": -387.65,
+          "avg_abs_gold_move_usd": 1.733,
+          "net_positive_pct": 47.1,
+          "t_stat_gross": 0.85
+        },
+        "aud_move_1bar_hold_3": {
+          "trades": 19514,
+          "gold_followed_pct": 49.1,
+          "avg_gross_usd": 0.0119,
+          "avg_net_usd": -0.0681,
+          "total_net_usd": -1329.6,
+          "avg_abs_gold_move_usd": 3.244,
+          "net_positive_pct": 47.7,
+          "t_stat_gross": 0.25
+        },
+        "aud_move_1bar_hold_3_gold_unclear": {
+          "trades": 7046,
+          "gold_followed_pct": 49.7,
+          "avg_gross_usd": 0.0199,
+          "avg_net_usd": -0.0601,
+          "total_net_usd": -423.64,
+          "avg_abs_gold_move_usd": 2.998,
+          "net_positive_pct": 48.4,
+          "t_stat_gross": 0.29
+        },
+        "aud_move_2bar_hold_1": {
+          "trades": 27682,
+          "gold_followed_pct": 48.2,
+          "avg_gross_usd": 0.0143,
+          "avg_net_usd": -0.0657,
+          "total_net_usd": -1819.72,
+          "avg_abs_gold_move_usd": 2.031,
+          "net_positive_pct": 45.8,
+          "t_stat_gross": 0.55
+        },
+        "aud_move_2bar_hold_1_gold_unclear": {
+          "trades": 7828,
+          "gold_followed_pct": 49.5,
+          "avg_gross_usd": 0.0262,
+          "avg_net_usd": -0.0538,
+          "total_net_usd": -421.51,
+          "avg_abs_gold_move_usd": 1.701,
+          "net_positive_pct": 46.9,
+          "t_stat_gross": 0.71
+        },
+        "aud_move_2bar_hold_3": {
+          "trades": 17240,
+          "gold_followed_pct": 49.0,
+          "avg_gross_usd": 0.0258,
+          "avg_net_usd": -0.0542,
+          "total_net_usd": -935.09,
+          "avg_abs_gold_move_usd": 3.312,
+          "net_positive_pct": 47.5,
+          "t_stat_gross": 0.49
+        },
+        "aud_move_2bar_hold_3_gold_unclear": {
+          "trades": 6494,
+          "gold_followed_pct": 49.7,
+          "avg_gross_usd": 0.022,
+          "avg_net_usd": -0.058,
+          "total_net_usd": -376.61,
+          "avg_abs_gold_move_usd": 3.046,
+          "net_positive_pct": 47.9,
+          "t_stat_gross": 0.31
+        }
+      },
+      "window": "full"
+    },
+    {
+      "tf": "H1",
+      "start": "2023-01-02 23:00:00+00:00",
+      "end": "2026-12-03 06:00:00+00:00",
+      "bars": 21995,
+      "lags": [
+        {
+          "lag": 0,
+          "aud_leads_gold": -0.355,
+          "gold_leads_aud": -0.355,
+          "n": 21995,
+          "noise_band_95": 0.0132
+        },
+        {
+          "lag": 1,
+          "aud_leads_gold": 0.0022,
+          "gold_leads_aud": 0.0021,
+          "n": 20978,
+          "noise_band_95": 0.0135
+        },
+        {
+          "lag": 2,
+          "aud_leads_gold": -0.0027,
+          "gold_leads_aud": -0.0033,
+          "n": 19962,
+          "noise_band_95": 0.0139
+        },
+        {
+          "lag": 3,
+          "aud_leads_gold": -0.0136,
+          "gold_leads_aud": -0.0069,
+          "n": 18947,
+          "noise_band_95": 0.0142
+        },
+        {
+          "lag": 4,
+          "aud_leads_gold": -0.0061,
+          "gold_leads_aud": -0.0049,
+          "n": 17934,
+          "noise_band_95": 0.0146
+        },
+        {
+          "lag": 5,
+          "aud_leads_gold": -0.0088,
+          "gold_leads_aud": -0.0006,
+          "n": 16921,
+          "noise_band_95": 0.0151
+        }
+      ],
+      "daily_breakdown": null,
+      "weekly_breakdown": {
+        "periods": 205,
+        "median_corr": -0.403,
+        "pct_below_0.2": 99.5,
+        "pct_negative": 96.6,
+        "bars_same_direction_pct": 38.2
+      },
+      "follow_rule": {
+        "aud_move_1bar_hold_1": {
+          "trades": 2168,
+          "gold_followed_pct": 49.5,
+          "avg_gross_usd": -0.1829,
+          "avg_net_usd": -0.2629,
+          "total_net_usd": -570.05,
+          "avg_abs_gold_move_usd": 7.104,
+          "net_positive_pct": 48.9,
+          "t_stat_gross": -0.62
+        },
+        "aud_move_1bar_hold_1_gold_unclear": {
+          "trades": 626,
+          "gold_followed_pct": 49.4,
+          "avg_gross_usd": -0.009,
+          "avg_net_usd": -0.089,
+          "total_net_usd": -55.71,
+          "avg_abs_gold_move_usd": 5.711,
+          "net_positive_pct": 48.6,
+          "t_stat_gross": -0.02
+        },
+        "aud_move_1bar_hold_3": {
+          "trades": 1478,
+          "gold_followed_pct": 52.1,
+          "avg_gross_usd": 0.6343,
+          "avg_net_usd": 0.5543,
+          "total_net_usd": 819.21,
+          "avg_abs_gold_move_usd": 11.051,
+          "net_positive_pct": 51.6,
+          "t_stat_gross": 1.3
+        },
+        "aud_move_1bar_hold_3_gold_unclear": {
+          "trades": 537,
+          "gold_followed_pct": 49.9,
+          "avg_gross_usd": -1.0081,
+          "avg_net_usd": -1.0881,
+          "total_net_usd": -584.3,
+          "avg_abs_gold_move_usd": 9.972,
+          "net_positive_pct": 49.3,
+          "t_stat_gross": -1.33
+        },
+        "aud_move_2bar_hold_1": {
+          "trades": 2110,
+          "gold_followed_pct": 49.4,
+          "avg_gross_usd": -0.0088,
+          "avg_net_usd": -0.0888,
+          "total_net_usd": -187.45,
+          "avg_abs_gold_move_usd": 6.923,
+          "net_positive_pct": 48.5,
+          "t_stat_gross": -0.03
+        },
+        "aud_move_2bar_hold_1_gold_unclear": {
+          "trades": 591,
+          "gold_followed_pct": 51.9,
+          "avg_gross_usd": 0.316,
+          "avg_net_usd": 0.236,
+          "total_net_usd": 139.48,
+          "avg_abs_gold_move_usd": 5.872,
+          "net_positive_pct": 50.1,
+          "t_stat_gross": 0.83
+        },
+        "aud_move_2bar_hold_3": {
+          "trades": 1261,
+          "gold_followed_pct": 51.9,
+          "avg_gross_usd": -0.046,
+          "avg_net_usd": -0.126,
+          "total_net_usd": -158.89,
+          "avg_abs_gold_move_usd": 10.545,
+          "net_positive_pct": 51.1,
+          "t_stat_gross": -0.09
+        },
+        "aud_move_2bar_hold_3_gold_unclear": {
+          "trades": 482,
+          "gold_followed_pct": 52.3,
+          "avg_gross_usd": 0.2225,
+          "avg_net_usd": 0.1425,
+          "total_net_usd": 68.67,
+          "avg_abs_gold_move_usd": 9.653,
+          "net_positive_pct": 51.2,
+          "t_stat_gross": 0.33
+        }
+      },
+      "window": "2023+"
+    },
+    {
+      "tf": "H1",
+      "start": "2015-01-02 07:00:00+00:00",
+      "end": "2026-12-03 06:00:00+00:00",
+      "bars": 66956,
+      "lags": [
+        {
+          "lag": 0,
+          "aud_leads_gold": -0.3102,
+          "gold_leads_aud": -0.3102,
+          "n": 66956,
+          "noise_band_95": 0.0076
+        },
+        {
+          "lag": 1,
+          "aud_leads_gold": -0.0053,
+          "gold_leads_aud": -0.0044,
+          "n": 63871,
+          "noise_band_95": 0.0078
+        },
+        {
+          "lag": 2,
+          "aud_leads_gold": -0.0125,
+          "gold_leads_aud": -0.0057,
+          "n": 60787,
+          "noise_band_95": 0.0079
+        },
+        {
+          "lag": 3,
+          "aud_leads_gold": -0.0038,
+          "gold_leads_aud": 0.0043,
+          "n": 57706,
+          "noise_band_95": 0.0082
+        },
+        {
+          "lag": 4,
+          "aud_leads_gold": -0.0012,
+          "gold_leads_aud": 0.0005,
+          "n": 54627,
+          "noise_band_95": 0.0084
+        },
+        {
+          "lag": 5,
+          "aud_leads_gold": -0.004,
+          "gold_leads_aud": -0.0007,
+          "n": 51548,
+          "noise_band_95": 0.0086
+        }
+      ],
+      "daily_breakdown": null,
+      "weekly_breakdown": {
+        "periods": 622,
+        "median_corr": -0.422,
+        "pct_below_0.2": 99.7,
+        "pct_negative": 97.7,
+        "bars_same_direction_pct": 37.0
+      },
+      "follow_rule": {
+        "aud_move_1bar_hold_1": {
+          "trades": 6737,
+          "gold_followed_pct": 48.7,
+          "avg_gross_usd": -0.0946,
+          "avg_net_usd": -0.1746,
+          "total_net_usd": -1175.99,
+          "avg_abs_gold_move_usd": 3.953,
+          "net_positive_pct": 47.2,
+          "t_stat_gross": -0.91
+        },
+        "aud_move_1bar_hold_1_gold_unclear": {
+          "trades": 1852,
+          "gold_followed_pct": 49.4,
+          "avg_gross_usd": -0.0453,
+          "avg_net_usd": -0.1253,
+          "total_net_usd": -232.0,
+          "avg_abs_gold_move_usd": 3.27,
+          "net_positive_pct": 47.7,
+          "t_stat_gross": -0.32
+        },
+        "aud_move_1bar_hold_3": {
+          "trades": 4599,
+          "gold_followed_pct": 49.9,
+          "avg_gross_usd": 0.194,
+          "avg_net_usd": 0.114,
+          "total_net_usd": 524.43,
+          "avg_abs_gold_move_usd": 6.347,
+          "net_positive_pct": 49.4,
+          "t_stat_gross": 1.1
+        },
+        "aud_move_1bar_hold_3_gold_unclear": {
+          "trades": 1584,
+          "gold_followed_pct": 49.6,
+          "avg_gross_usd": -0.3851,
+          "avg_net_usd": -0.4651,
+          "total_net_usd": -736.67,
+          "avg_abs_gold_move_usd": 5.961,
+          "net_positive_pct": 49.0,
+          "t_stat_gross": -1.34
+        },
+        "aud_move_2bar_hold_1": {
+          "trades": 6487,
+          "gold_followed_pct": 49.1,
+          "avg_gross_usd": 0.0234,
+          "avg_net_usd": -0.0566,
+          "total_net_usd": -367.47,
+          "avg_abs_gold_move_usd": 3.845,
+          "net_positive_pct": 47.7,
+          "t_stat_gross": 0.24
+        },
+        "aud_move_2bar_hold_1_gold_unclear": {
+          "trades": 1804,
+          "gold_followed_pct": 50.8,
+          "avg_gross_usd": 0.1174,
+          "avg_net_usd": 0.0374,
+          "total_net_usd": 67.41,
+          "avg_abs_gold_move_usd": 3.309,
+          "net_positive_pct": 48.8,
+          "t_stat_gross": 0.84
+        },
+        "aud_move_2bar_hold_3": {
+          "trades": 3873,
+          "gold_followed_pct": 50.1,
+          "avg_gross_usd": -0.0104,
+          "avg_net_usd": -0.0904,
+          "total_net_usd": -349.94,
+          "avg_abs_gold_move_usd": 6.176,
+          "net_positive_pct": 49.4,
+          "t_stat_gross": -0.06
+        },
+        "aud_move_2bar_hold_3_gold_unclear": {
+          "trades": 1437,
+          "gold_followed_pct": 51.8,
+          "avg_gross_usd": 0.1423,
+          "avg_net_usd": 0.0623,
+          "total_net_usd": 89.46,
+          "avg_abs_gold_move_usd": 5.788,
+          "net_positive_pct": 50.7,
+          "t_stat_gross": 0.54
+        }
+      },
+      "window": "full"
+    }
+  ]
+}
