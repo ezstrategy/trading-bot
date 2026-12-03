@@ -1,0 +1,61 @@
+# Where live candles come from (signals only; nothing here can trade).
+#   mt5        -> MetaTrader 5 on the Windows PC (default; unchanged behaviour)
+#   oanda      -> OANDA v20 REST API (free demo/practice account), env OANDA_API_TOKEN
+#   twelvedata -> Twelve Data REST API (free key), env TWELVEDATA_API_KEY
+# The environment variable QE_FEED overrides `source` (Render sets QE_FEED=oanda or twelvedata).
+source: mt5
+
+# The instrument as the engine sizes it (a feed has no broker symbol_info). Owner's broker: XAUUSD, 100 oz.
+symbol:
+  name: XAUUSD
+  digits: 2
+  point: 0.01
+  contract_size: 100
+  volume_min: 0.01
+  volume_step: 0.01
+
+# Spread used for the bars' `spread` column and for "spread now":
+#   broker -> the owner's broker spread below (0.08 = 8 points, owner 2026-11-26). Default: signals are
+#             executed at the owner's broker, not at the feed's market maker.
+#   feed   -> the feed's own bid/ask spread (OANDA only; Twelve Data has no spread, falls back to broker)
+spread_mode: broker
+broker_spread_points: 8
+
+# Candle cache: every feed keeps closed M5 candles in its own store (never mixed with the MT5 data/raw store).
+# M15 / H1 / H4 are built from M5: M15 and H1 on the UTC grid, H4 on the 17:00 New York grid
+# (the same grid as an MT5 broker on New York close, see data/dukascopy.resample).
+store_root: data/feed            # bars are stored at <store_root>/<source>/<instrument>/<TF>.parquet
+history_days: 1100               # M5 history loaded at start (trend pullback D1 EMA200 warm-up needs ~3 years)
+resample_days: 260               # how much M5 history M15/H1/H4 are rebuilt from (engine H4 lookback is 200 days)
+dashboard_days: 90               # M15/H1/H4 days written to the store for the dashboard Market page
+chunk_days: 15                   # one API request per 15 days of M5 (= 4320 candles, under the 5000 cap)
+settle_seconds: 3                # wait this long after a candle closes before asking for it
+min_fetch_seconds: 20            # never ask the feed more often than this
+closed_market_fetch_minutes: 30  # while gold is closed (weekend, 17-18 NY break) ask at most this often
+request_timeout_seconds: 20
+max_retries: 4
+retry_backoff_seconds: 2.0
+
+oanda:
+  environment: practice          # practice -> api-fxpractice.oanda.com, live -> api-fxtrade.oanda.com (read-only use)
+  instrument: XAU_USD
+  price: bid                     # bid (like MT5 charts) or mid
+
+twelvedata:
+  symbol: XAU/USD
+  max_requests_per_minute: 8     # free Basic plan: 8 credits / minute, 800 / day (1 credit per request)
+
+# Cloud mode only (python -m quant_engine cloud, e.g. on Render).
+cloud:
+  # Render's free disk is wiped on every restart. With DATABASE_URL set (free Postgres, e.g. Neon),
+  # these files are copied into one table and restored on start.
+  #   instant: copied as soon as they change (a Telegram message was sent or open risk changed)
+  #   periodic: copied with the next instant copy, or every `periodic_minutes`
+  #   bulky: the feed's candle cache (several MB), copied every `bulky_hours` and at shutdown
+  instant_paths: [data/signals/messages.jsonl, data/open_risk.json]
+  periodic_paths: [data/signals/state.json, data/breakout]
+  bulky_paths: [data/feed]
+  periodic_minutes: 60
+  bulky_hours: 6
+  health_stale_minutes: 15       # /health answers 503 when no engine cycle has succeeded for this long
+  warmup_grace_minutes: 30       # ...except during the first minutes after start (history download)

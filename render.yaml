@@ -1,0 +1,33 @@
+# Render Blueprint: the XAUUSD paper-signal bot on Render's FREE web service (signals only, never trades).
+# Setup steps for the owner: docs/CLOUD_DEPLOY.md
+services:
+  - type: web
+    name: xauusd-signals
+    runtime: python
+    plan: free
+    region: singapore                 # closest Render region to India
+    # The live code is on this branch (PR #15 was merged here, not into main).
+    branch: claude/project-thread-nxegj8
+    autoDeploy: false                 # deploy on purpose (each deploy restarts the bot)
+    buildCommand: pip install -r requirements-cloud.txt
+    startCommand: PYTHONPATH=src python -m quant_engine cloud
+    healthCheckPath: /healthz         # liveness only; UptimeRobot watches /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: QE_FEED
+        value: oanda                  # or twelvedata (then set TWELVEDATA_API_KEY)
+      - key: OANDA_ENV
+        value: practice
+      - key: OANDA_API_TOKEN
+        sync: false                   # secret: typed in the Render dashboard, never in git
+      - key: TWELVEDATA_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false                   # free Neon Postgres: keeps signals and state across restarts
+      - key: DASHBOARD_PASSWORD
+        sync: false
