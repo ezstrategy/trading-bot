@@ -1,0 +1,550 @@
+{
+  "data": {
+    "m5_bars": 836447,
+    "first": "2015-01-02 07:00:00+00:00",
+    "last": "2026-12-03 07:25:00+00:00"
+  },
+  "counts": {
+    "warmup": 3575,
+    "no_touch": 3422,
+    "no_break_prev_high": 582,
+    "no_reclaim": 2125,
+    "h4_ema_order": 8343,
+    "trend_not_bull": 269,
+    "signal": 49,
+    "duplicate": 21,
+    "weekend_gap": 1,
+    "already_in_trade": 5,
+    "incomplete_data": 3,
+    "spread_wide": 1
+  },
+  "periods": {
+    "2023_onward (primary)": {
+      "trades": 9,
+      "wins": 2,
+      "losses": 6,
+      "flat": 1,
+      "win_rate_pct": 22.2,
+      "profit_factor": 0.667,
+      "expectancy_r": -0.2222,
+      "total_r": -2.0,
+      "max_drawdown_r": 3.0,
+      "return_pct_at_0.5pct_risk": -1.01,
+      "max_drawdown_pct_at_0.5pct_risk": 1.49,
+      "longest_losing_streak": 3,
+      "avg_hold_hours": 22.8,
+      "exit_reasons": {
+        "stop": 6,
+        "tp": 2,
+        "breakeven": 1
+      },
+      "by_session": {
+        "asia": {
+          "trades": 6,
+          "wins": 0,
+          "losses": 5,
+          "flat": 1,
+          "win_rate_pct": 0.0,
+          "profit_factor": 0.0,
+          "expectancy_r": -0.8333,
+          "total_r": -5.0,
+          "max_drawdown_r": 5.0,
+          "return_pct_at_0.5pct_risk": -2.48,
+          "max_drawdown_pct_at_0.5pct_risk": 1.99,
+          "longest_losing_streak": 4
+        },
+        "london_ny_overlap": {
+          "trades": 1,
+          "wins": 0,
+          "losses": 1,
+          "flat": 0,
+          "win_rate_pct": 0.0,
+          "profit_factor": 0.0,
+          "expectancy_r": -1.0,
+          "total_r": -1.0,
+          "max_drawdown_r": 1.0,
+          "return_pct_at_0.5pct_risk": -0.5,
+          "max_drawdown_pct_at_0.5pct_risk": 0.0,
+          "longest_losing_streak": 1
+        },
+        "new_york": {
+          "trades": 2,
+          "wins": 2,
+          "losses": 0,
+          "flat": 0,
+          "win_rate_pct": 100.0,
+          "profit_factor": null,
+          "expectancy_r": 2.0,
+          "total_r": 4.0,
+          "max_drawdown_r": 0.0,
+          "return_pct_at_0.5pct_risk": 2.01,
+          "max_drawdown_pct_at_0.5pct_risk": 0.0,
+          "longest_losing_streak": 0
+        }
+      },
+      "executable_on_500": {
+        "trades": 0,
+        "unsizable": 9,
+        "median_min_lot_risk_usd": 46.82,
+        "median_stop_distance_usd": 46.82
+      },
+      "buy_and_hold": {
+        "from": 8173.43,
+        "to": 6333.22,
+        "change_pct": -22.5
+      },
+      "random_entry_benchmark": {
+        "mean_total_r": 1.52,
+        "mean_expectancy_r": 0.1854,
+        "pct_runs_strategy_beats": 25.0,
+        "runs": 20
+      }
+    },
+    "full_history": {
+      "trades": 49,
+      "wins": 17,
+      "losses": 21,
+      "flat": 11,
+      "win_rate_pct": 34.7,
+      "profit_factor": 1.513,
+      "expectancy_r": 0.2121,
+      "total_r": 10.39,
+      "max_drawdown_r": 6.45,
+      "return_pct_at_0.5pct_risk": 5.23,
+      "max_drawdown_pct_at_0.5pct_risk": 3.19,
+      "longest_losing_streak": 3,
+      "avg_hold_hours": 21.5,
+      "exit_reasons": {
+        "stop": 20,
+        "tp": 13,
+        "breakeven": 11,
+        "weekend_close": 5
+      },
+      "by_session": {
+        "asia": {
+          "trades": 24,
+          "wins": 7,
+          "losses": 11,
+          "flat": 6,
+          "win_rate_pct": 29.2,
+          "profit_factor": 1.173,
+          "expectancy_r": 0.0795,
+          "total_r": 1.91,
+          "max_drawdown_r": 5.45,
+          "return_pct_at_0.5pct_risk": 0.91,
+          "max_drawdown_pct_at_0.5pct_risk": 2.7,
+          "longest_losing_streak": 4
+        },
+        "london": {
+          "trades": 10,
+          "wins": 5,
+          "losses": 3,
+          "flat": 2,
+          "win_rate_pct": 50.0,
+          "profit_factor": 3.085,
+          "expectancy_r": 0.6257,
+          "total_r": 6.26,
+          "max_drawdown_r": 2.0,
+          "return_pct_at_0.5pct_risk": 3.15,
+          "max_drawdown_pct_at_0.5pct_risk": 1.0,
+          "longest_losing_streak": 2
+        },
+        "london_ny_overlap": {
+          "trades": 10,
+          "wins": 3,
+          "losses": 5,
+          "flat": 2,
+          "win_rate_pct": 30.0,
+          "profit_factor": 1.054,
+          "expectancy_r": 0.0231,
+          "total_r": 0.23,
+          "max_drawdown_r": 4.0,
+          "return_pct_at_0.5pct_risk": 0.1,
+          "max_drawdown_pct_at_0.5pct_risk": 1.99,
+          "longest_losing_streak": 2
+        },
+        "new_york": {
+          "trades": 5,
+          "wins": 2,
+          "losses": 2,
+          "flat": 1,
+          "win_rate_pct": 40.0,
+          "profit_factor": 2.0,
+          "expectancy_r": 0.4,
+          "total_r": 2.0,
+          "max_drawdown_r": 2.0,
+          "return_pct_at_0.5pct_risk": 0.99,
+          "max_drawdown_pct_at_0.5pct_risk": 1.0,
+          "longest_losing_streak": 2
+        }
+      },
+      "executable_on_500": {
+        "trades": 0,
+        "unsizable": 49,
+        "median_min_lot_risk_usd": 12.0,
+        "median_stop_distance_usd": 12.0
+      },
+      "buy_and_hold": {
+        "from": 8813.06,
+        "to": 6333.22,
+        "change_pct": -28.1
+      },
+      "random_entry_benchmark": {
+        "mean_total_r": 1.09,
+        "mean_expectancy_r": 0.0234,
+        "pct_runs_strategy_beats": 85.0,
+        "runs": 20
+      }
+    },
+    "2015_2019": {
+      "trades": 13,
+      "wins": 5,
+      "losses": 4,
+      "flat": 4,
+      "win_rate_pct": 38.5,
+      "profit_factor": 3.076,
+      "expectancy_r": 0.5192,
+      "total_r": 6.75,
+      "max_drawdown_r": 2.25,
+      "return_pct_at_0.5pct_risk": 3.4,
+      "max_drawdown_pct_at_0.5pct_risk": 1.12,
+      "longest_losing_streak": 2,
+      "avg_hold_hours": 28.7,
+      "exit_reasons": {
+        "tp": 5,
+        "breakeven": 4,
+        "stop": 3,
+        "weekend_close": 1
+      },
+      "by_session": {
+        "asia": {
+          "trades": 7,
+          "wins": 3,
+          "losses": 3,
+          "flat": 1,
+          "win_rate_pct": 42.9,
+          "profit_factor": 2.0,
+          "expectancy_r": 0.4286,
+          "total_r": 3.0,
+          "max_drawdown_r": 2.0,
+          "return_pct_at_0.5pct_risk": 1.49,
+          "max_drawdown_pct_at_0.5pct_risk": 1.0,
+          "longest_losing_streak": 2
+        },
+        "london": {
+          "trades": 3,
+          "wins": 1,
+          "losses": 0,
+          "flat": 2,
+          "win_rate_pct": 33.3,
+          "profit_factor": null,
+          "expectancy_r": 0.6667,
+          "total_r": 2.0,
+          "max_drawdown_r": 0.0,
+          "return_pct_at_0.5pct_risk": 1.0,
+          "max_drawdown_pct_at_0.5pct_risk": 0.0,
+          "longest_losing_streak": 0
+        },
+        "london_ny_overlap": {
+          "trades": 3,
+          "wins": 1,
+          "losses": 1,
+          "flat": 1,
+          "win_rate_pct": 33.3,
+          "profit_factor": 7.971,
+          "expectancy_r": 0.583,
+          "total_r": 1.75,
+          "max_drawdown_r": 0.25,
+          "return_pct_at_0.5pct_risk": 0.87,
+          "max_drawdown_pct_at_0.5pct_risk": 0.13,
+          "longest_losing_streak": 1
+        }
+      },
+      "executable_on_500": {
+        "trades": 0,
+        "unsizable": 13,
+        "median_min_lot_risk_usd": 6.46,
+        "median_stop_distance_usd": 6.46
+      },
+      "buy_and_hold": {
+        "from": 8813.06,
+        "to": 8479.79,
+        "change_pct": -3.8
+      },
+      "random_entry_benchmark": {
+        "mean_total_r": -0.42,
+        "mean_expectancy_r": -0.0418,
+        "pct_runs_strategy_beats": 100.0,
+        "runs": 20
+      }
+    },
+    "2020_2022": {
+      "trades": 27,
+      "wins": 10,
+      "losses": 11,
+      "flat": 6,
+      "win_rate_pct": 37.0,
+      "profit_factor": 1.513,
+      "expectancy_r": 0.2091,
+      "total_r": 5.65,
+      "max_drawdown_r": 3.45,
+      "return_pct_at_0.5pct_risk": 2.81,
+      "max_drawdown_pct_at_0.5pct_risk": 1.72,
+      "longest_losing_streak": 2,
+      "avg_hold_hours": 17.6,
+      "exit_reasons": {
+        "stop": 11,
+        "breakeven": 6,
+        "tp": 6,
+        "weekend_close": 4
+      },
+      "by_session": {
+        "asia": {
+          "trades": 11,
+          "wins": 4,
+          "losses": 3,
+          "flat": 4,
+          "win_rate_pct": 36.4,
+          "profit_factor": 2.303,
+          "expectancy_r": 0.3552,
+          "total_r": 3.91,
+          "max_drawdown_r": 2.0,
+          "return_pct_at_0.5pct_risk": 1.95,
+          "max_drawdown_pct_at_0.5pct_risk": 1.0,
+          "longest_losing_streak": 2
+        },
+        "london": {
+          "trades": 7,
+          "wins": 4,
+          "losses": 3,
+          "flat": 0,
+          "win_rate_pct": 57.1,
+          "profit_factor": 2.419,
+          "expectancy_r": 0.6081,
+          "total_r": 4.26,
+          "max_drawdown_r": 2.0,
+          "return_pct_at_0.5pct_risk": 2.13,
+          "max_drawdown_pct_at_0.5pct_risk": 0.5,
+          "longest_losing_streak": 2
+        },
+        "london_ny_overlap": {
+          "trades": 6,
+          "wins": 2,
+          "losses": 3,
+          "flat": 1,
+          "win_rate_pct": 33.3,
+          "profit_factor": 0.827,
+          "expectancy_r": -0.0864,
+          "total_r": -0.52,
+          "max_drawdown_r": 3.0,
+          "return_pct_at_0.5pct_risk": -0.27,
+          "max_drawdown_pct_at_0.5pct_risk": 1.49,
+          "longest_losing_streak": 2
+        },
+        "new_york": {
+          "trades": 3,
+          "wins": 0,
+          "losses": 2,
+          "flat": 1,
+          "win_rate_pct": 0.0,
+          "profit_factor": 0.0,
+          "expectancy_r": -0.6667,
+          "total_r": -2.0,
+          "max_drawdown_r": 2.0,
+          "return_pct_at_0.5pct_risk": -1.0,
+          "max_drawdown_pct_at_0.5pct_risk": 1.0,
+          "longest_losing_streak": 2
+        }
+      },
+      "executable_on_500": {
+        "trades": 0,
+        "unsizable": 27,
+        "median_min_lot_risk_usd": 12.37,
+        "median_stop_distance_usd": 12.37
+      },
+      "buy_and_hold": {
+        "from": 8479.74,
+        "to": 8176.45,
+        "change_pct": -3.6
+      },
+      "random_entry_benchmark": {
+        "mean_total_r": -3.01,
+        "mean_expectancy_r": -0.1133,
+        "pct_runs_strategy_beats": 100.0,
+        "runs": 20
+      }
+    }
+  },
+  "by_year": {
+    "2018": {
+      "trades": 13,
+      "wins": 5,
+      "losses": 4,
+      "flat": 4,
+      "win_rate_pct": 38.5,
+      "profit_factor": 3.076,
+      "expectancy_r": 0.5192,
+      "total_r": 6.75,
+      "max_drawdown_r": 2.25,
+      "return_pct_at_0.5pct_risk": 3.4,
+      "max_drawdown_pct_at_0.5pct_risk": 1.12,
+      "longest_losing_streak": 2
+    },
+    "2021": {
+      "trades": 12,
+      "wins": 6,
+      "losses": 5,
+      "flat": 1,
+      "win_rate_pct": 50.0,
+      "profit_factor": 2.096,
+      "expectancy_r": 0.4568,
+      "total_r": 5.48,
+      "max_drawdown_r": 2.0,
+      "return_pct_at_0.5pct_risk": 2.75,
+      "max_drawdown_pct_at_0.5pct_risk": 1.0,
+      "longest_losing_streak": 2
+    },
+    "2022": {
+      "trades": 15,
+      "wins": 4,
+      "losses": 6,
+      "flat": 5,
+      "win_rate_pct": 26.7,
+      "profit_factor": 1.027,
+      "expectancy_r": 0.0109,
+      "total_r": 0.16,
+      "max_drawdown_r": 3.45,
+      "return_pct_at_0.5pct_risk": 0.06,
+      "max_drawdown_pct_at_0.5pct_risk": 1.72,
+      "longest_losing_streak": 2
+    },
+    "2026": {
+      "trades": 9,
+      "wins": 2,
+      "losses": 6,
+      "flat": 1,
+      "win_rate_pct": 22.2,
+      "profit_factor": 0.667,
+      "expectancy_r": -0.2222,
+      "total_r": -2.0,
+      "max_drawdown_r": 3.0,
+      "return_pct_at_0.5pct_risk": -1.01,
+      "max_drawdown_pct_at_0.5pct_risk": 1.49,
+      "longest_losing_streak": 3
+    }
+  },
+  "config": {
+    "strategy": "trend_pullback",
+    "version": "1.0.0",
+    "symbol": "XAUUSD",
+    "direction": "buy_only",
+    "execution_mode": "signals_only",
+    "manual_approval_required": true,
+    "day_boundary": "ny_close",
+    "ema": {
+      "d1_fast": 50,
+      "d1_slow": 200,
+      "h4_fast": 20,
+      "h4_slow": 50,
+      "warmup_multiple": 3.0
+    },
+    "setup": {
+      "touch_lookback_bars": 0,
+      "touch_ema_ref": "current",
+      "touch_tolerance_atr": 0.0,
+      "ema_order_bars": 1,
+      "trend_required_at_touch": false,
+      "h4_min_m5_bars": 30,
+      "d1_min_m5_bars": 100,
+      "max_d1_age_days": 4.0,
+      "rearm_bars_away": 3,
+      "rearm_on_close_below_slow": true,
+      "max_open_signals": 1
+    },
+    "entry": {
+      "max_entry_delay_minutes": 65.0,
+      "skip_weekend_gap": true
+    },
+    "costs": {
+      "point": 0.01,
+      "min_spread": 0.08,
+      "commission_per_lot": 0.0
+    },
+    "account": {
+      "balance": 500.0,
+      "leverage": 500.0,
+      "contract_size": 100.0,
+      "volume_min": 0.01,
+      "volume_step": 0.01
+    },
+    "risk": {
+      "risk_per_trade_pct": 0.5,
+      "max_combined_open_pct": 1.0,
+      "atr_period": 14,
+      "stop_mode": "atr",
+      "stop_atr_mult": 1.5,
+      "pullback_low_buffer_atr": 0.25,
+      "tp_r": 2.0,
+      "breakeven": {
+        "enabled": true,
+        "trigger_r": 1.0,
+        "offset": 0.0
+      },
+      "trailing": {
+        "enabled": false,
+        "mode": "atr",
+        "start_r": 1.5,
+        "atr_mult": 2.0,
+        "ema_buffer_atr": 0.25
+      },
+      "tp_with_trail": false,
+      "max_hold_h4_bars": 30,
+      "close_before_weekend": true,
+      "weekend_close_ny": "16:45",
+      "max_spread": 0.4,
+      "max_spread_pct_of_stop": 5.0,
+      "expiry_minutes": 60.0,
+      "max_chase_r": 0.25
+    },
+    "filters": {
+      "d1_ema200_slope": {
+        "enabled": false,
+        "lookback_days": 20
+      },
+      "h4_trend_strength": {
+        "enabled": false,
+        "min_ema_gap_atr": 0.5
+      },
+      "adx": {
+        "enabled": false,
+        "period": 14,
+        "min": 20.0
+      },
+      "rsi": {
+        "enabled": false,
+        "period": 14,
+        "min": 50.0,
+        "max": 75.0
+      },
+      "atr_volatility": {
+        "enabled": false,
+        "lookback_bars": 120,
+        "min_pct": 20.0,
+        "max_pct": 90.0
+      },
+      "min_pullback_depth": {
+        "enabled": false,
+        "swing_lookback_bars": 10,
+        "min_atr": 1.0
+      },
+      "relative_spread": {
+        "enabled": false,
+        "max_vs_median": 2.0,
+        "lookback_days": 20
+      }
+    },
+    "storage": {
+      "db_path": "data/trendpullback/signals.sqlite"
+    }
+  }
+}
