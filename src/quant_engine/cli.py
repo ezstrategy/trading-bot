@@ -268,6 +268,8 @@ def build_parser() -> argparse.ArgumentParser:
     _lab_parsers(sub)
     from .breakout.commands import add_parsers as _breakout_parsers
     _breakout_parsers(sub)
+    from .swingbreak.commands import add_parsers as _swingbreak_parsers
+    _swingbreak_parsers(sub)
     db = sub.add_parser("dashboard", help="open the local web app (glass dashboard)")
     db.add_argument("--port", type=int, default=8501)
     db.add_argument("--classic", action="store_true", help="open the old Streamlit dashboard instead")
@@ -668,6 +670,12 @@ def run(argv: Sequence[str] | None = None, mt5_module: Any | None = None,
     if args.cmd == "breakout-status":
         from .breakout.commands import status_cmd
         return status_cmd(cfg, args.config)
+    if args.cmd == "swingbreak-backtest":
+        from .swingbreak.commands import backtest_cmd as _sb_backtest
+        return _sb_backtest(cfg, args.config, args)
+    if args.cmd == "swingbreak-status":
+        from .swingbreak.commands import status_cmd as _sb_status
+        return _sb_status(cfg, args.config)
     if args.cmd.startswith("data-") or args.cmd == "instrument":
         return _data_cmd(cfg, store, canonical, args)
     if args.cmd == "validate":
@@ -925,6 +933,9 @@ def run(argv: Sequence[str] | None = None, mt5_module: Any | None = None,
             elif args.cmd == "breakout-run":
                 from .breakout.commands import run_cmd
                 return run_cmd(cfg, args.config, s, args, now)
+            elif args.cmd == "swingbreak-run":
+                from .swingbreak.commands import run_cmd as _sb_run
+                return _sb_run(cfg, args.config, s, args, now)
             elif args.cmd == "mt5-instrument":
                 from .instruments import InstrumentSpec, load_instruments, write_profile
                 book = load_instruments(args.config)

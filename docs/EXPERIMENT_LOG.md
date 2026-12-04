@@ -342,6 +342,26 @@ code); negligible.
   example 2015-2019 on the PC) is to be reported in the data section of the report, not filled in.
 
 
+## EXP-S2-001 (2026-11-30): swingbreak 1.0.0 baseline, plan (written before any real-data run)
+
+Hypothesis: a completed M30 close above the most recent confirmed 12/12 swing high marks continuation
+that pays more than an arbitrary long entry with the same management. Rules frozen in
+`config/swingbreak.yaml` (rule hash printed by the run), spec `docs/SWINGBREAK_SPEC.md`, owner decisions
+2026-11-30 (3R target, trailing off, overnight allowed, Friday 16:30 NY close, most recent swing only).
+Run once: `python -m quant_engine swingbreak-backtest` on the PC's MT5 M5 history from 2015.
+Report 2015-2019 and 2020+ separately (and 2023+), each against buy-and-hold gold and a naive long control
+with identical exits; paper (0.5% theoretical) and executable $500 account separately; years with less than
+90% M30 coverage are reported as MISSING DATA. No parameter is changed after seeing the result; no
+optimisation until all four strategies are integrated. Numbered S2 to avoid clashing with the parallel
+strategy threads; renumber on merge if wanted.
+
+## EXP-S2-001 result (2026-12-01, commit 29a5e96, rule hash f3c241e43dc6, run once on MT5 XAUUSD 2015-01-02 to 2026-11-27)
+
+Full output: `docs/SWINGBREAK_EXP-S2-001_RESULT.md`. 2015-2019: 273 trades, PF 0.98, -0.010 R/trade (t -0.13).
+2020+: 639 trades, PF 1.15, +0.072 R/trade (t 1.32), max DD 40.6R. 2023+: 409 trades, PF 1.27, +0.127 R/trade
+(t 1.81), max DD 16.6R. Naive long control with the same exits: -0.057 / +0.018 / +0.039 R/trade. Buy-and-hold
++28% / +140% / +100%. Swap not included. $500 account at 0.5%: 16 trades 2015-2019, none from 2020 (all
+UNSIZABLE). Screening targets not met in any period. Classification: REJECTED (baseline, standalone).
 ## EXP-022 result (2026-12-01, commit 4e0e980, run once on MT5 XAUUSD 2015-01-02 to 2026-11-27)
 - **Run**: `breakout-backtest --profile my_broker` (full options), owner's PC, stored M5 bars
   (835,394 candles, 3,072 D1 built from M5, 1 incomplete; no month short of data; quality issues reported,
