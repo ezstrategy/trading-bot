@@ -86,6 +86,7 @@ def _engine(tmp_path, bars, start, balance=10_000.0):
     cfg.engine.live.state_dir = str(tmp_path / "signals")
     cfg.engine.risk.open_risk_file = str(tmp_path / "open_risk.json")
     cfg.engine.live.lookback_days = {"M5": 4, "M15": 4, "H1": 10, "H4": 60}
+    cfg.engine.live.sizing_balance = None      # these tests feed the balance through MT5
     cfg.strategy.news.enabled = False
     clk = Clock(start)
     rec = Recorder()
@@ -225,3 +226,18 @@ def test_backtest_mode_london_uses_the_live_code(tmp_path, bars, strat, cfg):
     assert s["overall"]["trades"] == n
     md = (tmp_path / "rep" / "report.md").read_text()
     assert "London breakout" in md and "By H4 trend" in md and "slippage" in md
+
+
+def test_sizing_uses_the_owner_balance_not_mt5(tmp_path, bars, strat):
+    """live.sizing_balance (owner's $500 account) wins over whatever balance MT5 reports."""
+    cfg = load_config("config", load_env_file=False)
+    assert cfg.engine.live.sizing_balance == 500
+    cfg.engine.live.state_dir = str(tmp_path / "signals")
+    cfg.engine.risk.open_risk_file = str(tmp_path / "open_risk.json")
+    eng = SignalEngine(cfg, None, SYMBOL, Recorder(), balance=lambda: 100_000.0)
+    assert eng.sizing_balance() == 500.0
+    dec = eng._size(2000.0, 1980.0)          # $20 stop: 0.01 lot risks ~$20 = 4% of $500
+    assert dec.status == UNSIZABLE and not dec.executable
+    cfg.engine.live.sizing_balance = None
+    eng2 = SignalEngine(cfg, None, SYMBOL, Recorder(), balance=lambda: 100_000.0)
+    assert eng2.sizing_balance() == 100_000.0 and eng2._size(2000.0, 1980.0).executable

@@ -81,6 +81,10 @@ class LiveConfig(BaseModel):
     daily_summary_time: str = "22:30"
     summary_timezone: str = "Asia/Kolkata"
     balance_fallback: float = Field(10000.0, gt=0)      # used only if MT5 gives no account balance
+    # Fixed balance every live signal is sized from (owner's account rule, 2026-11-30). None = the MT5
+    # account balance (with balance_fallback when MT5 gives none). Set so a demo / other account
+    # connected for data never changes the sizing.
+    sizing_balance: float | None = Field(None, gt=0)
     # extra strategies run next to strategy.mode (live/addons.py; owner 2026-12-01)
     extra_strategies: list[Literal["pmh_breakout", "trend_pullback"]] = Field(default_factory=list)
     trend_pullback_history_days: int = Field(1100, ge=100)   # D1 EMA200 x3 warm-up needs ~600 trading days

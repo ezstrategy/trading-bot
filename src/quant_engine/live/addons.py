@@ -197,7 +197,7 @@ class TrendPullbackAddon:
             return 0
         own = {s.key for s in eng.state.active() if s.signal.strategy == TP}
         open_risk = sum(p.risk_money for p in eng.book.positions.values() if p.strategy != TP or p.key not in own)
-        bal = eng.balance() or eng.live.balance_fallback
+        bal = eng.sizing_balance()
         cfg = self.cfg.model_copy(update={"account": self.cfg.account.model_copy(update={"balance": float(bal)})})
         res = scan(m5, cfg, now=now, open_risk_money=open_risk, log_from=now - pd.Timedelta(hours=1))
         if res.d1 is not None and len(res.d1) and not bool(res.d1["usable"].iat[-1]) and not self.warned_warmup:

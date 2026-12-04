@@ -117,6 +117,7 @@ def replay_bars():
 def _engine(tmp_path, bars, start, news=False, notifier=None, mode="v1", balance=10_000.0):
     cfg = load_config("config", load_env_file=False)
     cfg.engine.live.state_dir = str(tmp_path / "signals")
+    cfg.engine.live.sizing_balance = None      # these tests feed the balance through MT5
     cfg.engine.risk.open_risk_file = str(tmp_path / "open_risk.json")
     cfg.engine.live.lookback_days = {"M5": 12, "M15": 12, "H1": 28, "H4": 28}
     cfg.strategy.news.enabled = news

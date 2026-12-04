@@ -157,7 +157,7 @@ class SignalEngine:
                 out["new_signal"] = key
 
     def _publish(self, sig, now: pd.Timestamp | None = None) -> str | None:
-        bal = self.balance() or self.live.balance_fallback
+        bal = self.sizing_balance()
         risk = self.cfg.engine.risk
         costs, point = self.cfg.strategy.research.costs, self.symbol.point or 0.01
         # costs not inside entry / stop: spread floor + slippage on both fills
@@ -180,6 +180,13 @@ class SignalEngine:
                                        "sizing": dec.status, "open_risk": self.book.total()})
         return sent.key
 
+    def sizing_balance(self) -> float:
+        """Balance signals are sized from: ``live.sizing_balance`` when set (the owner's $500 account),
+        else the MT5 account balance, else ``live.balance_fallback``."""
+        if self.live.sizing_balance is not None:
+            return float(self.live.sizing_balance)
+        return self.balance() or self.live.balance_fallback
+
     # ---------------------------------------------------------- london mode
     def _size(self, entry: float, stop: float) -> SizingDecision:
         """Size one London side under the shared account rules (live/risk.py, owner 2026-11-30).
@@ -187,7 +194,7 @@ class SignalEngine:
         0.5% per trade at the strategy's own stop, costs included, and never above the 1% combined
         open risk already held in the :class:`OpenRiskBook`. The stop is never moved.
         """
-        bal = self.balance() or self.live.balance_fallback
+        bal = self.sizing_balance()
         risk = self.cfg.engine.risk
         costs, point = self.cfg.strategy.research.costs, self.symbol.point or 0.01
         cost_per_unit = (costs.min_spread_points + 2 * costs.slippage_points) * point
