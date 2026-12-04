@@ -451,3 +451,36 @@ Classification: A REJECTED (9 trades since 2023, negative). B REJECTED (no edge)
 as expected from EXP-014). C REJECTED under the plan: it loses in development and validation; the 2023+
 gain is the 2024-2026 gold bull run on the BUY side (the same pattern as S3/S4), and its sell side, the
 part the owner asked for, loses overall. No rule goes to live signals.
+
+## EXP-027 (2026-12-04): two strategies from the owner's old Antigravity bot, plan (written before the runs)
+Trigger: owner asked which of the ~17 strategies in an earlier bot (built with Antigravity, folder on the
+owner's PC, not in this repo) are usable. Review: 15 duplicate rules already tested or rejected here; two
+are new and are tested here, re-written from the old `backend/strategy.py` with its look-ahead removed.
+Rules are fixed below before any result is seen; each is run once, nothing tuned.
+Data: owner's MT5 XAUUSD M5 (data/raw/XAUUSD/M5.parquet, last bar 2026-12-03). Costs: bar spread floored
+at 0.08 on every fill, commission 0, no swap. Entry at the next M5 open; same-candle stop and target: stop
+first; flat at 16:00 New York; at most one trade per trading day (17:00 New York boundary) per rule.
+Simulator, metrics and windows: reused unchanged from EXP-025 (`research/exp025.py`).
+Windows: development 2015-2020, validation 2021-2022, main (owner's) 2023+.
+Pass (screening, rulebook): 2023+ PF > 1.3, positive in development AND validation, >= 200 trades over the
+full history, and actual net R above the 95th percentile of a random-direction control (same entry bars
+and stop distances, direction drawn at random, 2,000 draws). Two hypotheses: Bonferroni p 0.025.
+Sell side is reported separately because the owner asked for sell signals.
+
+- **A. 20-hour breakout ("Trend Rider", old XAUUSD_TREND_RIDER).** Hypothesis: a close beyond the last 20
+  completed H1 bars' high/low, in the direction of the M5 trend, keeps going far enough to pay 2R, in both
+  directions and at any hour. Rules: H1 bars built from M5 (UTC hours); channel = max high / min low of the
+  20 H1 bars completed before the hour of the signal bar. On a closed M5 bar: BUY if close > channel high,
+  EMA50 > EMA200, EMA50 > EMA50 five bars earlier, close > EMA50, body >= 50% of the bar range and range
+  <= 2 x ATR14 (Wilder, M5). SELL is the mirror. Stop 2 x ATR14, target 4 x ATR14 (2R). Signals all day
+  except 16:00-18:00 New York. Old code read the still-forming candle; here only closed bars are used.
+- **B. Asian fake-out reversal (old GOLD_SMC_TREND / GOLD_SMC_DISPLACEMENT / ILM_XAU core).** Hypothesis:
+  when London trades through the Asian range and closes back inside on the same M5 bar, price reverses.
+  Rules: Asian range = high/low of M5 bars 00:00-06:55 London time (needs >= 60 of 84 bars); window =
+  bars opening 07:00-15:55 London time (DST-correct; equals the old 00:00/07:00/16:00 UTC in winter).
+  BUY if a closed M5 bar has low < Asian low and close > Asian low and close > EMA200 (M5); SELL mirror on
+  the Asian high with close < EMA200. A bar sweeping both sides is skipped. Stop = sweep bar low - $3
+  (BUY) / high + $3 (SELL), target 3R. The old RSI/MACD/Bollinger/H1-structure filters are dropped (too
+  many knobs, and the related 30-minute sweep tests found nothing). Low prior: our sweep-reversal studies
+  were negative, and this is the losing side of the live London breakout.
+Both are scored as paper signals and as executable on $500 / 0.5% ($2.50 per trade, 0.01 lot = $1/$1).
