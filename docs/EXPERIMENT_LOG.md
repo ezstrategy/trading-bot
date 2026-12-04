@@ -484,3 +484,22 @@ Sell side is reported separately because the owner asked for sell signals.
   many knobs, and the related 30-minute sweep tests found nothing). Low prior: our sweep-reversal studies
   were negative, and this is the losing side of the live London breakout.
 Both are scored as paper signals and as executable on $500 / 0.5% ($2.50 per trade, 0.01 lot = $1/$1).
+
+## EXP-027 result (2026-12-04, run once per rule on MT5 XAUUSD M5 2015-01-02 to 2026-12-03 13:00 UTC; output in reports/exp027/)
+Data check (data/quality.py): 836,514 bars; 200+ "missing" errors are the single bar at the daily broker
+break (21:55 UTC), plus 151 range spikes (news bars) and 6 gaps, all as in earlier runs; nothing patched.
+
+| rule | dev 2015-20 | validation 2021-22 | main 2023+ | full | random control 2023+ | $500 executable |
+|---|---|---|---|---|---|---|
+| A. 20-hour breakout | 1369 tr, PF 0.82, -0.125R, t -3.48 | 473 tr, PF 0.88 | 917 tr, PF 1.06, +0.041R, t 0.88, DD 56R | 2759 tr, PF 0.91, -170R | p 0.375 (no better than random) | 1469 of 2759 (median stop $2.34) |
+| B. Asian fake-out | 491 tr, PF 0.79, -0.117R | 164 tr, PF 1.17 | 279 tr, PF 1.08, +0.047R, t 0.53 | 934 tr, PF 0.94, -29.5R | p 0.072 (above 0.025) | 0 (median stop $5.19) |
+
+By side: A buys -67.7R, sells -102.7R (2023+: buys +68.7R, sells -31.3R). B buys +23.1R, sells -52.6R
+(2023+: buys +33.4R, sells -20.2R). A by year: losing every year 2015-2023 except 2020; gains only 2024-26.
+B by year: 2015 -17.6, 2016 -8.6, 2017 -27.8, 2018 +0.9, 2019 +6.2, 2020 -10.6, 2021 +15.4, 2022 -0.6,
+2023 +3.8, 2024 -14.3, 2025 +17.5, 2026 +6.2.
+
+Classification: A REJECTED (loses in development and validation, 2023+ PF 1.06 is no better than random
+direction, sell side loses). B REJECTED (loses in development, 2023+ PF 1.08 fails the 1.3 screen and is
+not significant, sell side loses). Neither goes to live signals. Again, the only gains in both are
+2024-2026 BUY trades during the gold bull run.
