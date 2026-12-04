@@ -440,3 +440,8 @@ Hypothesis confirmed: closer exits raise the win rate (to ~54%) but cut R per tr
 smallest give-up (-0.020R per trade since 2023, -16%) with shorter losing runs (5 vs 12) and lower
 drawdown; it is a comfort trade-off for the owner to choose, not an improvement. A half close also needs
 0.02 lot, and all London signals are UNSIZABLE on $500 anyway (paper).
+- **Owner decision (2026-12-04)**: switch the live London exit to variant E (half at 1R + stop to entry,
+  rest at 3R), accepting the lower R per trade for more reachable profits. Live code `strategy/london.py`
+  (`london.partial_r: 1.0`, `partial_frac: 0.5`) now books exactly the variant E trades (2,158 of 2,158,
+  checked on the real data and in `tests/test_exp026.py`). The single-target version stays available with
+  `partial_r: null` and is not overwritten here.

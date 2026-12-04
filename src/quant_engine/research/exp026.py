@@ -106,7 +106,7 @@ def trades(m5: pd.DataFrame, h4: pd.DataFrame, strat, sp: float) -> pd.DataFrame
     """One row per live trade with the gross R of every variant (and the live engine's own R)."""
     t, o, h, l, c = lb._arrays(m5)
     trend = lb.trend_per_candle(t, h4, strat.backtest)
-    p = strat.london
+    p = strat.london.model_copy(update={"partial_r": None})    # baseline = the EXP-020 single 3R target
     re_, cl = p.minutes(p.range_end_ny), p.minutes(p.close_ny)
     bar_sp = m5["spread"].to_numpy(float) * POINT
     rows = []

@@ -358,7 +358,10 @@ class LondonConfig(BaseModel):
     """London breakout signal mode (strategy/london.py).
 
     Defaults are the tested rules: EXP-016 original (EXP-015 trend version) with the EXP-020
-    natural stop. Any other value is an UNTESTED strategy and the signal says so.
+    natural stop, and the owner's exit choice of 2026-12-04 (EXP-026 variant E): half closed at
+    TP1 = 1R with the stop moved to entry, the rest to TP2 = ``target_r``. ``partial_r: null`` gives
+    the earlier single-target exit (EXP-020), which also counts as tested. Any other value is an
+    UNTESTED strategy and the signal says so.
     """
 
     range_start_ny: str = "20:00"        # Asian range, New York time (the evening before)
@@ -367,6 +370,8 @@ class LondonConfig(BaseModel):
     buffer_pct: float = Field(0.02, ge=0)    # stop-order distance beyond the range, % of price
     target_r: float = Field(3.0, gt=0)
     breakeven_r: float | None = Field(1.0, gt=0)
+    partial_r: float | None = Field(1.0, gt=0)   # TP1: close part at this R and move the stop to entry
+    partial_frac: float = Field(0.5, gt=0, lt=1)  # share closed at TP1
     trend_filter: bool = True            # trade only in the H4 trend direction (neutral: both ways)
     stop_cap_pct: float | None = None    # None = natural stop (other side of the range), never tightened
     min_range_candles: int = Field(50, ge=1)
@@ -386,8 +391,15 @@ class LondonConfig(BaseModel):
         return hh * 60 + mm
 
     def is_tested_version(self) -> bool:
-        """True when every rule equals the version that was tested (EXP-016 + EXP-020)."""
-        return self.model_dump() == LondonConfig().model_dump()
+        """True for a tested version: EXP-026 E (default) or the EXP-020 single target (``partial_r`` null)."""
+        mine, ref = self.model_dump(), LondonConfig().model_dump()
+        return mine == ref or mine == {**ref, "partial_r": None}
+
+    @model_validator(mode="after")
+    def _partial_before_target(self) -> "LondonConfig":
+        if self.partial_r is not None and self.partial_r >= self.target_r:
+            raise ValueError("london.partial_r must be below target_r")
+        return self
 
 
 class EntryConfig(BaseModel):

@@ -38,6 +38,7 @@ def test_fixed_targets_match_live_code_with_that_setting(bars, strat, tr, name):
     v = exp026.VARIANTS[name]
     s = strat.model_copy(deep=True)
     s.london.target_r, s.london.breakeven_r = v["target_r"], v["be_r"]
+    s.london.partial_r = None
     ref = lb.london_trades(bars[Timeframe.M5], bars[Timeframe.H4], s, SP)
     assert (pd.DatetimeIndex(ref["entry_time"]) == pd.DatetimeIndex(tr["entry_time"])).all()
     np.testing.assert_allclose(tr[f"{name}|r_gross"], ref["r"])
@@ -73,3 +74,27 @@ def test_report_runs(tr):
     rep = exp026.report(tr)
     assert set(rep["verdict"]) == set(exp026.VARIANTS) - {exp026.BASE}
     assert "walk_forward" in rep
+
+
+def test_live_default_is_variant_e(bars, strat, tr):
+    """The live default (owner choice 2026-12-04) books exactly the EXP-026 variant E result."""
+    assert strat.london.partial_r == 1.0 and strat.london.partial_frac == 0.5 and strat.london.is_tested_version()
+    live = lb.london_trades(bars[Timeframe.M5], bars[Timeframe.H4], strat, SP)
+    assert (pd.DatetimeIndex(live["entry_time"]) == pd.DatetimeIndex(tr["entry_time"])).all()
+    np.testing.assert_allclose(live["r"], tr["E half at 1R + BE, rest 3R|r_gross"])
+    assert live["tp1_hit"].any()
+
+
+def test_tp1_messages(bars, strat):
+    """Setup shows TP1/TP2; a TP1 event reads as a half close with the stop to entry."""
+    from quant_engine.notify import messages as msg
+    m5 = bars[Timeframe.M5]
+    days = lb.days_known_at(m5, bars[Timeframe.H4], strat, SP, m5["time"].iat[-1] + Timeframe.M5.delta)
+    d = next(x for x in days if any(e.kind == lb.PARTIAL for e in x.events))
+    ev = next(e for e in d.events if e.kind == lb.PARTIAL)
+    assert ev.r == pytest.approx(0.5, abs=0.2)
+    assert "TP1 hit" in msg.london_event_text(ev, d) and "stop to entry" in msg.london_event_text(ev, d)
+    for e in d.events:
+        assert isinstance(msg.london_event_text(e, d), str)
+    lvl = d.levels[d.side]
+    assert lvl.tp1 == pytest.approx(lvl.entry + d.side * lvl.risk)

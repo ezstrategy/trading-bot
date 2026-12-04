@@ -51,6 +51,7 @@ def test_same_trades_as_the_research_code(bars, strat, cap):
     """The live code replays history to exactly the EXP-020 (natural stop) / EXP-016 (capped) trades."""
     s = strat.model_copy(deep=True)
     s.london.stop_cap_pct = cap
+    s.london.partial_r = None            # the research code has the single 3R target (EXP-020)
     mine = lb.london_trades(bars[Timeframe.M5], bars[Timeframe.H4], s, SP)
     ref = _research(bars, strat, {**ORIGINAL, "stop_cap": None if cap is None else cap / 100})
     assert len(mine) == len(ref) > 20
