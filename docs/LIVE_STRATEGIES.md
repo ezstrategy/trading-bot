@@ -5,11 +5,16 @@ the same Telegram chat. **Signals only**: nothing is ever placed, changed or clo
 
 | Strategy | Code | Settings | Research status (from the committed reports) |
 |---|---|---|---|
-| London breakout (Asian range, H4 trend) | `strategy/london.py` via `strategy.mode: london` | `strategy.yaml` | EXP-016 / EXP-020, RESEARCH REQUIRED |
+| London breakout (Asian range, H4 trend) | `strategy/london.py` via `strategy.mode: london` | `strategy.yaml` | EXP-016 / EXP-020, exit EXP-026 E (owner 2026-12-04), RESEARCH REQUIRED |
 | Previous-month high breakout (Strategy 3) | `breakout/pmh.py` via `live/addons.py` `PMHAddon` | `pmh_breakout.yaml` | EXP-022, RESEARCH REQUIRED |
 | D1/H4 trend pullback (Strategy 4) | `trendpullback/rules.py` via `live/addons.py` `TrendPullbackAddon` | `trendpullback.yaml` | EXP-TP1, RESEARCH REQUIRED |
 
 None of the three is validated; these are forward **paper** signals, which is the next test the rulebook asks for.
+London breakout exit (owner choice 2026-12-04, EXP-026 variant E): TP1 at 1R closes half and moves the
+stop to entry, the rest runs to TP2 at 3R; `london.partial_r: null` restores the single 3R target.
+Since 2023 this earned +0.104R per trade vs +0.124R for the single target (win rate 54% vs 38.5%, longest
+losing run 5 vs 12; `reports/exp026/report.md`). It is a reachability choice, not an improvement.
+
 Not included: the 20-day channel (switched off inside the live wrapper), ORION and swingbreak (not approved).
 
 ## Choosing strategies

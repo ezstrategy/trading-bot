@@ -31,6 +31,7 @@ class Clock:
 def _engine(tmp_path, clock, balance=500.0):
     cfg = load_config("config", load_env_file=False)
     cfg.engine.live.state_dir = str(tmp_path / "signals")
+    cfg.engine.live.sizing_balance = None      # these tests feed the balance through MT5
     cfg.engine.risk.open_risk_file = str(tmp_path / "open_risk.json")
     cfg.strategy.news.enabled = False
     rec = Recorder()

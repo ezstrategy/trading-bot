@@ -110,12 +110,20 @@ def london_setup_text(d, symbol: str, sizing: dict, risk_pct: float, digits: int
     for side, lvl in sorted(d.levels.items(), reverse=True):
         head = "🟢 <b>BUY STOP</b>" if side == 1 else "🔴 <b>SELL STOP</b>"
         lines.append(f"{head} {p(lvl.entry)}")
-        lines.append(f"   Stop {p(lvl.stop)} ({lvl.risk:.2f} = 1R, other side of the range) · "
-                     f"Target {p(lvl.target)} ({abs(lvl.target - lvl.entry) / lvl.risk:g}R)")
+        tgt_r = abs(lvl.target - lvl.entry) / lvl.risk
+        if lvl.tp1 is not None:
+            lines.append(f"   Stop {p(lvl.stop)} ({lvl.risk:.2f} = 1R, other side of the range)")
+            lines.append(f"   TP1 {p(lvl.tp1)} ({abs(lvl.tp1 - lvl.entry) / lvl.risk:g}R, close half) · "
+                         f"TP2 {p(lvl.target)} ({tgt_r:g}R)")
+        else:
+            lines.append(f"   Stop {p(lvl.stop)} ({lvl.risk:.2f} = 1R, other side of the range) · "
+                         f"Target {p(lvl.target)} ({tgt_r:g}R)")
         x = sizing[side]
         if x.executable:
             lines.append(f"   Size: {x.lots:g} lot ({risk_pct:g}% max risk, costs incl.)"
                          + (f" ⚠️ {html.escape(x.note)}" if x.note else ""))
+            if lvl.tp1 is not None and x.lots < 0.02 - 1e-9:
+                lines.append("   ⚠️ One minimum lot cannot be split at TP1: hold it to TP2 with the stop at entry.")
         else:
             lines.append(f"   📝 PAPER ONLY ({x.status}): not tradable on this account. {html.escape(x.note)}")
     lines.append("")
@@ -124,7 +132,9 @@ def london_setup_text(d, symbol: str, sizing: dict, risk_pct: float, digits: int
     else:
         other = "below " + p(d.range_low) if 1 in d.levels else "above " + p(d.range_high)
         lines.append(f"If price breaks {other} first, there is no trade today: cancel the order.")
-    lines += ["Stop to breakeven at +1R. Close anything still open at "
+    has_tp1 = any(lvl.tp1 is not None for lvl in d.levels.values())
+    lines += [("At TP1 close half and move the stop to entry; the rest runs to TP2. " if has_tp1 else
+               "Stop to breakeven at +1R. ") + "Close anything still open at "
               f"{close_local:%H:%M} IST on {close_local:%d %b} (16:00 New York).", ""]
     if not tested:
         lines += ["⚠️ <b>Settings differ from the tested version</b> (strategy.london in config): untested.", ""]
@@ -140,13 +150,18 @@ def london_event_text(ev, d, digits: int = 2) -> str:
     side = "BUY" if d.side == 1 else "SELL"
     r = "" if ev.r is None else f"{ev.r:+.2f}R"
     return {
-        lb.TRIGGERED: f"✅ {side} triggered at {p(ev.price)} · stop {p(d.initial_stop)} · target {p(d.target)}. "
-                      f"Cancel the other order.",
+        lb.TRIGGERED: (f"✅ {side} triggered at {p(ev.price)} · stop {p(d.initial_stop)} · "
+                       + (f"TP1 {p(d.tp1)} · TP2 {p(d.target)}. " if d.tp1 == d.tp1 else f"target {p(d.target)}. ")
+                       + "Cancel the other order."),
+        lb.PARTIAL: f"💰 TP1 hit at {p(ev.price)}: close half ({r} banked) and move the stop to entry. "
+                    f"The rest runs to TP2 {p(d.target)}.",
         lb.BREAKEVEN: f"➖ +1R reached: move the stop to breakeven ({p(ev.price)})",
-        lb.TARGET: f"🏁 Target hit at {p(ev.price)} ({r}). Trade closed",
+        lb.TARGET: f"🏁 {'TP2' if d.tp1 == d.tp1 else 'Target'} hit at {p(ev.price)} ({r} on the whole trade). Trade closed",
         lb.STOP: f"❌ Stopped out at {p(ev.price)} ({r})",
-        lb.BE_STOP: f"➖ Closed at breakeven ({r})",
-        lb.SESSION_CLOSE: f"🔔 16:00 New York: close at market ({p(ev.price)}), {r}",
+        lb.BE_STOP: (f"➖ Rest closed at entry after TP1 ({r} on the whole trade)" if d.partial_frac
+                     else f"➖ Closed at breakeven ({r})"),
+        lb.SESSION_CLOSE: f"🔔 16:00 New York: close {'the rest ' if d.partial_frac else ''}at market ({p(ev.price)}), "
+                          f"{r}{' on the whole trade' if d.partial_frac else ''}",
         lb.CANCELLED: f"🚫 Cancelled: {html.escape(ev.note)}",
     }.get(ev.kind, ev.kind)
 

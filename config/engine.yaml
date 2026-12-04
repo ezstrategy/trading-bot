@@ -25,6 +25,7 @@ live:                             # python -m quant_engine run  (signals only, n
   daily_summary_time: "22:30"     # daily Telegram summary (local time below)
   summary_timezone: Asia/Kolkata
   balance_fallback: 500           # lot sizing balance if MT5 does not report one (owner's account, 2026-11-30)
+  sizing_balance: 500             # size every signal from this balance, not the MT5 account (owner rule 2026-11-30: $500 at 1:500); null = MT5 balance
   # Owner 2026-12-01: run these as live PAPER signals next to strategy.mode (London breakout), same
   # Telegram chat, strategy name on every message, one shared 0.5% / 1% risk ledger (live/addons.py).
   #   pmh_breakout   = Strategy 3, previous-month high breakout (pmh_breakout.yaml; 20-day channel NOT included)

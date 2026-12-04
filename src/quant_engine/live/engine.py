@@ -157,7 +157,7 @@ class SignalEngine:
                 out["new_signal"] = key
 
     def _publish(self, sig, now: pd.Timestamp | None = None) -> str | None:
-        bal = self.balance() or self.live.balance_fallback
+        bal = self.sizing_balance()
         risk = self.cfg.engine.risk
         costs, point = self.cfg.strategy.research.costs, self.symbol.point or 0.01
         # costs not inside entry / stop: spread floor + slippage on both fills
@@ -180,6 +180,13 @@ class SignalEngine:
                                        "sizing": dec.status, "open_risk": self.book.total()})
         return sent.key
 
+    def sizing_balance(self) -> float:
+        """Balance signals are sized from: ``live.sizing_balance`` when set (the owner's $500 account),
+        else the MT5 account balance, else ``live.balance_fallback``."""
+        if self.live.sizing_balance is not None:
+            return float(self.live.sizing_balance)
+        return self.balance() or self.live.balance_fallback
+
     # ---------------------------------------------------------- london mode
     def _size(self, entry: float, stop: float) -> SizingDecision:
         """Size one London side under the shared account rules (live/risk.py, owner 2026-11-30).
@@ -187,7 +194,7 @@ class SignalEngine:
         0.5% per trade at the strategy's own stop, costs included, and never above the 1% combined
         open risk already held in the :class:`OpenRiskBook`. The stop is never moved.
         """
-        bal = self.balance() or self.live.balance_fallback
+        bal = self.sizing_balance()
         risk = self.cfg.engine.risk
         costs, point = self.cfg.strategy.research.costs, self.symbol.point or 0.01
         cost_per_unit = (costs.min_spread_points + 2 * costs.slippage_points) * point
@@ -256,7 +263,8 @@ class SignalEngine:
         lv = d.levels.get(d.side) or d.levels.get(1) or d.levels.get(-1)
         direction = d.side or (lv.side if len(d.levels) == 1 else 0)
         reasons = [f"Asian range {d.range_low:.2f}-{d.range_high:.2f}", f"H4 trend {d.trend}"]
-        return Signal(d.setup_time, 0, direction, lv.entry, lv.stop, lv.target, lv.target, None, 0, "LB", 0,
+        tp1 = lv.tp1 if lv.tp1 is not None else lv.target
+        return Signal(d.setup_time, 0, direction, lv.entry, lv.stop, tp1, lv.target, None, 0, "LB", 0,
                       float("nan"), "london", sp, reasons=reasons, strategy="london", close_by=d.close_time)
 
     def _london_follow(self, sent: SentSignal, d) -> int:
@@ -265,7 +273,8 @@ class SignalEngine:
         for ev in new:
             if ev.kind == lb.TRIGGERED:
                 s = sent.signal
-                s.direction, s.entry, s.stop_loss, s.tp1 = d.side, d.entry, d.initial_stop, d.target
+                s.direction, s.entry, s.stop_loss = d.side, d.entry, d.initial_stop
+                s.tp1 = d.tp1 if d.tp1 == d.tp1 else d.target       # TP1 = partial close level when on
                 s.tp2 = d.target
                 side = str(d.side)
                 sent.lots = float(sent.extra.get("lots", {}).get(side, 0.0))
@@ -288,6 +297,8 @@ class SignalEngine:
             sent.outcome = {lb.TARGET: "target", lb.STOP: "stop loss", lb.BE_STOP: "breakeven",
                             lb.SESSION_CLOSE: "closed 16:00 NY", lb.CANCELLED: "cancelled",
                             lb.NO_SETUP: "no setup"}.get(last.kind, last.kind)
+            if d.partial_frac and last.kind != lb.TARGET:
+                sent.outcome = "TP1, then " + sent.outcome
             sent.r = None if d.r is None else round(d.r, 4)
         else:
             sent.status = OPEN if d.side else PENDING

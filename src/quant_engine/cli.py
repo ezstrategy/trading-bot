@@ -594,6 +594,8 @@ def _live_addons(cfg, s, eng, args) -> list:
             from .breakout.config import load_breakout_config
             bcfg = load_breakout_config(getattr(args, "config", None))
             spec, equity, spread_now = live_inputs(getattr(args, "config", None), bcfg, s)
+            if live.sizing_balance is not None:      # owner's fixed account balance, not the MT5 account
+                equity = (lambda b=float(live.sizing_balance): b)
             out.append(ad.PMHAddon.build(bcfg, s.collector, spec, eng, equity=equity, spread_now=spread_now,
                                          point=s.symbol.point or None))
         elif name == ad.TP:

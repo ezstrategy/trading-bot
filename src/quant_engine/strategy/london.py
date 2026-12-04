@@ -8,8 +8,11 @@ with the EXP-020 natural stop (owner rule 2026-11-27):
   price beyond the range). With the H4 trend filter only the trend side is allowed (neutral H4:
   both sides, one cancels the other). The first breakout decides the day: if it is on a side
   that is not allowed, there is no trade that day.
-* Stop: the other side of the range (natural stop, never tightened). Target 3R. Stop to
-  breakeven once price has gone 1R in favour. Anything still open is closed at 16:00 NY.
+* Stop: the other side of the range (natural stop, never tightened). Stop to breakeven once
+  price has gone 1R in favour. Anything still open is closed at 16:00 NY.
+* Exit (owner choice 2026-12-04, EXP-026 variant E): TP1 at 1R closes half and moves the stop to
+  entry; the rest runs to TP2 = 3R. ``partial_r: null`` gives the earlier single 3R target. Trade
+  R = share closed at TP1 x its R + the rest x its R (both in units of the initial risk).
 
 One function, :func:`replay_day`, follows a trading day candle by candle and returns every event
 with its time. The live engine sends the events it has not sent yet; :func:`london_trades`
@@ -33,7 +36,7 @@ from ..timeframes import Timeframe
 from .regime import BEARISH, BULLISH, trend_regime_series
 
 # event kinds (in the order they can happen)
-SETUP, NO_SETUP, TRIGGERED, BREAKEVEN = "setup", "no_setup", "triggered", "breakeven"
+SETUP, NO_SETUP, TRIGGERED, BREAKEVEN, PARTIAL = "setup", "no_setup", "triggered", "breakeven", "tp1"
 TARGET, STOP, BE_STOP, SESSION_CLOSE, CANCELLED = "target", "stop", "breakeven_stop", "session_close", "cancelled"
 EXITS = (TARGET, STOP, BE_STOP, SESSION_CLOSE)
 
@@ -45,7 +48,8 @@ class Level:
     side: int            # +1 buy stop, -1 sell stop
     entry: float         # stop-order level
     stop: float          # natural stop (other side of the range)
-    target: float        # target_r from the level
+    target: float        # target_r from the level (TP2 when a partial close is on)
+    tp1: float | None = None   # partial_r from the level (None = no partial close)
 
     @property
     def risk(self) -> float:
@@ -79,6 +83,9 @@ class LondonDay:
     initial_stop: float = np.nan                    # natural stop at the fill (before breakeven)
     stop: float = np.nan                            # current stop (entry after breakeven)
     target: float = np.nan
+    tp1: float = np.nan                             # partial-close level (nan = none)
+    partial_frac: float = 0.0                       # share closed at TP1 (0 until it is hit)
+    banked_r: float = 0.0                           # R already taken at TP1 (whole-trade units)
     entry_time: pd.Timestamp | None = None
     exit_time: pd.Timestamp | None = None
     exit_price: float = np.nan
@@ -140,7 +147,8 @@ def replay_day(t: pd.DatetimeIndex, o, h, l, c, idx: np.ndarray, trend: np.ndarr
     for s in out.allowed:
         lvl = buy_lvl if s == 1 else sell_lvl
         stop = _stop(s, lvl, hi, lo, sp, p)
-        out.levels[s] = Level(s, lvl, stop, lvl + s * p.target_r * abs(lvl - stop))
+        out.levels[s] = Level(s, lvl, stop, lvl + s * p.target_r * abs(lvl - stop),
+                              None if p.partial_r is None else lvl + s * p.partial_r * abs(lvl - stop))
     out.events.append(Event(SETUP, out.setup_time))
 
     trig = None
@@ -164,6 +172,8 @@ def replay_day(t: pd.DatetimeIndex, o, h, l, c, idx: np.ndarray, trend: np.ndarr
         trig = k
         out.side, out.entry, out.stop, out.initial_stop = s, entry, stop, stop
         out.target = entry + s * p.target_r * abs(entry - stop)
+        if p.partial_r is not None:
+            out.tp1 = entry + s * p.partial_r * abs(entry - stop)
         out.entry_time = t[i]
         out.events.append(Event(TRIGGERED, when, entry))
         break
@@ -196,8 +206,11 @@ def _window_over(last_known: pd.Timestamp | None, close_time: pd.Timestamp) -> b
 
 def _follow(d: LondonDay, t, o, h, l, c, bars: np.ndarray, sp: float, p: LondonConfig,
             last_known: pd.Timestamp | None) -> None:
-    """Walk the triggered trade (stop before target; target not on the fill candle; breakeven at be_r)."""
-    s, entry, stop, tgt = d.side, d.entry, d.stop, d.target
+    """Walk the triggered trade (stop before target; targets not on the fill candle; breakeven at be_r).
+
+    TP1 (``partial_r``) closes ``partial_frac`` and moves the stop to entry from the next candle, as
+    breakeven does; one TP1 event says both. Same conventions as ``research/exp026.walk``."""
+    s, entry, stop, tgt, tp1 = d.side, d.entry, d.stop, d.target, d.tp1
     risk, i0 = abs(entry - stop), bars[0]
     state = STOP
     for i in bars:
@@ -207,13 +220,26 @@ def _follow(d: LondonDay, t, o, h, l, c, bars: np.ndarray, sp: float, p: LondonC
                 return _exit(d, state, when, min(o[i], stop) if i > i0 else stop, t[i])
             if i > i0 and h[i] >= tgt:
                 return _exit(d, TARGET, when, max(o[i], tgt), t[i])
+            hit1 = i > i0 and tp1 == tp1 and not d.partial_frac and h[i] >= tp1
+            px1 = max(o[i], tp1) if hit1 else np.nan
             moved = p.breakeven_r is not None and h[i] - entry >= p.breakeven_r * risk and stop < entry
         else:
             if h[i] + sp >= stop:
                 return _exit(d, state, when, max(o[i] + sp, stop) if i > i0 else stop, t[i])
             if i > i0 and l[i] + sp <= tgt:
                 return _exit(d, TARGET, when, min(o[i] + sp, tgt), t[i])
+            hit1 = i > i0 and tp1 == tp1 and not d.partial_frac and l[i] + sp <= tp1
+            px1 = min(o[i] + sp, tp1) if hit1 else np.nan
             moved = p.breakeven_r is not None and entry - (l[i] + sp) >= p.breakeven_r * risk and stop > entry
+        if hit1:
+            d.partial_frac = p.partial_frac
+            d.banked_r = p.partial_frac * s * (px1 - entry) / risk
+            if (stop - entry) * s < 0:
+                stop, state = entry, BE_STOP
+                d.stop = stop
+            d.events.append(Event(PARTIAL, when, px1, d.banked_r,
+                                  note=f"{100 * p.partial_frac:g}% closed"))
+            continue
         if moved:
             stop, state = entry, BE_STOP
             d.stop = stop
@@ -224,7 +250,8 @@ def _follow(d: LondonDay, t, o, h, l, c, bars: np.ndarray, sp: float, p: LondonC
 
 
 def _exit(d: LondonDay, kind: str, when: pd.Timestamp, price: float, bar_time: pd.Timestamp) -> None:
-    d.r = d.side * (price - d.entry) / abs(d.entry - d.initial_stop)
+    rest = d.side * (price - d.entry) / abs(d.entry - d.initial_stop)
+    d.r = d.banked_r + (1 - d.partial_frac) * rest
     d.exit_time, d.exit_price = bar_time, price
     d.events.append(Event(kind, when, price, d.r))
 
@@ -277,5 +304,6 @@ def london_trades(m5: pd.DataFrame, h4: pd.DataFrame, strat, sp: float) -> pd.Da
                          "side": "BUY" if d.side == 1 else "SELL", "entry": d.entry, "stop": d.initial_stop,
                          "exit": d.exit_price, "risk": abs(d.entry - d.initial_stop), "r": d.r,
                          "exit_reason": d.events[-1].kind, "trend": d.trend,
-                         "range_high": d.range_high, "range_low": d.range_low})
+                         "range_high": d.range_high, "range_low": d.range_low,
+                         "tp1_hit": d.partial_frac > 0})
     return pd.DataFrame(rows)

@@ -51,7 +51,8 @@ volatility:
 #   bullish / bearish / sideways = one mode only, in every market (for comparison)
 mode: london
 
-# London breakout (mode: london). These are the TESTED rules (EXP-016 original + EXP-020 natural stop).
+# London breakout (mode: london). These are the TESTED rules (EXP-016 original + EXP-020 natural stop +
+# EXP-026 E exit: half at TP1 = 1R, stop to entry, rest at TP2 = 3R; owner choice 2026-12-04).
 # Changing any value makes it an untested strategy; signals and reports then say so.
 london:
   range_start_ny: "20:00"    # Asian range, New York time (evening before)
@@ -60,6 +61,8 @@ london:
   buffer_pct: 0.02           # stop orders this % of price beyond the range
   target_r: 3.0
   breakeven_r: 1.0           # stop to entry after +1R
+  partial_r: 1.0             # TP1 at 1R: close part and move the stop to entry (owner 2026-12-04, EXP-026 E); null = off
+  partial_frac: 0.5          # share closed at TP1; the rest runs to target_r (TP2)
   trend_filter: true         # only the H4 trend side; neutral H4 = both sides, first breakout wins
   stop_cap_pct: null         # null = natural stop (other side of the range), never tightened
   min_range_candles: 50

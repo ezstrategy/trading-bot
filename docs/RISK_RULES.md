@@ -60,3 +60,8 @@ else: send as PAPER ONLY with d.note (status d.status)
 Backtests: `research.lb_natural.account_run(trades, balance, per_trade_pct, max_open_risk_pct)` gives the
 paper vs executable split for any costed trade list (columns entry_time, exit_time, entry, stop, risk, r,
 cost_r); for several strategies, concatenate their trades so overlaps count against the 1% limit.
+
+## Sizing balance (2026-12-04)
+Every live signal (London breakout, previous-month high, trend pullback) is sized from `engine.yaml`
+`live.sizing_balance` (500 = the owner's account), not from the balance of the MT5 account connected for data
+(that was a demo account, which made signals look tradable). `sizing_balance: null` goes back to the MT5 balance.
