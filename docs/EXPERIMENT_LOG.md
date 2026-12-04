@@ -395,3 +395,48 @@ code); negligible.
   (< 200), the gain is concentrated in 2025, 2026 is negative so far, and before 2023 the edge over random
   BUYs is small. No validation / walk-forward / out-of-sample split was run (this was the baseline only).
   Next, if the owner wants: forward paper signals, and the unified four-strategy test.
+
+## EXP-026 (2026-12-04): closer exits for the live London breakout, plan (written before the run)
+- **Question (owner, 2026-12-04)**: today's London breakout target looks too far to be reached; make it
+  more reachable.
+- **Hypothesis**: a closer exit raises the share of trades that end in profit, but the strategy's edge comes
+  from the few days that run to 3R, so every closer exit is expected to earn **less R per trade** than the
+  live exit. Earlier tests on the old 0.6%-capped stop agree (EXP-016 exits C/E: 2R, 2.5R, 1.5R were worse;
+  EXP-018 scale-out 1/2/3R was worse). This is re-tested because the live stop is now the natural stop
+  (EXP-020), which makes R wider in dollars on big-range days.
+- **Entries**: exactly the live trades (`strategy/london.py`, EXP-016 rules + natural stop). Only the exit
+  changes. Variants fixed now, nothing else will be tried:
+  A live: 3R target, stop to breakeven at +1R (baseline);
+  B 2R target, breakeven at 1R; C 1.5R target, breakeven at 1R; D 1R target, no breakeven;
+  E half closed at 1R + stop to breakeven, rest at 3R; F half closed at 1R + breakeven, rest at 2R.
+  All close at 16:00 NY like the live rule.
+- **Costs**: owner's broker spread $0.08 as the floor, historical M5 bar spread above it, 2 points slippage
+  per fill (GUESS, as in EXP-016/020), commission 0, no swap (closes before rollover). Stress: x2 costs.
+- **Windows**: development 2015-2019, validation 2020-2022, 2023+ = owner's main window (none untouched).
+  "Better than live" needs: 2015-2019 paired diff > 0 with p < 0.05, 2020-2022 diff > 0 and Holm-significant
+  over the 5 variants, and 2023+ diff > 0. Walk-forward: each year, use the variant with the best R in all
+  earlier years and compare that path with the live exit. Reported: win rate (net R > 0), share reaching the
+  first target, PF, R per trade, total R, max drawdown at 0.5%, longest losing run.
+
+## EXP-026 result (2026-12-04, run once on MT5 XAUUSD 2015-01-02 to 2026-12-03 13:00 UTC)
+Code `research/exp026.py` (`python -m quant_engine.research.exp026 --m5 ... --h4 ... --out reports/exp026`),
+output committed in `reports/exp026/` (report.md, report.json, trades.csv). Variant A reproduced the live
+code trade for trade (2,158 trades). H4 after 2026-11-26 built from M5 (matched the broker H4 on 373 of 373
+test candles).
+
+| Since 2023 (699 trades) | Win % | Reaches 1st target | PF | R / trade | Total R | Max DD | Longest losing run |
+|---|---|---|---|---|---|---|---|
+| A live 3R, BE 1R | 38.5 | 7.7% | 1.32 | +0.124 | +86.7 | 8.5% | 12 |
+| B 2R, BE 1R | 39.5 | 14.3% | 1.19 | +0.073 | +51.0 | 10.9% | 12 |
+| C 1.5R, BE 1R | 43.1 | 23.6% | 1.18 | +0.069 | +48.1 | 8.8% | 10 |
+| D 1R, no BE | 54.1 | 42.1% | 1.21 | +0.078 | +54.5 | 7.5% | 5 |
+| E half at 1R + BE, rest 3R | 54.1 | 42.1% | 1.27 | +0.104 | +72.6 | 7.2% | 5 |
+| F half at 1R + BE, rest 2R | 54.1 | 42.1% | 1.21 | +0.079 | +55.3 | 8.8% | 5 |
+
+All history: A +0.111R (PF 1.26), E +0.080R (1.19), B +0.073R, F +0.062R, C +0.056R, D +0.043R. Every
+variant earns less than the live exit in every window (paired p 0.92-1.0 that it is better), also at x2
+costs. Walk-forward picks the live exit every year. Pre-set verdict: **all five not better; live exit kept**.
+Hypothesis confirmed: closer exits raise the win rate (to ~54%) but cut R per trade by 16-44% since 2023. E is the
+smallest give-up (-0.020R per trade since 2023, -16%) with shorter losing runs (5 vs 12) and lower
+drawdown; it is a comfort trade-off for the owner to choose, not an improvement. A half close also needs
+0.02 lot, and all London signals are UNSIZABLE on $500 anyway (paper).
