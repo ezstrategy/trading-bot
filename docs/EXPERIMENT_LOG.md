@@ -395,3 +395,31 @@ code); negligible.
   (< 200), the gain is concentrated in 2025, 2026 is negative so far, and before 2023 the edge over random
   BUYs is small. No validation / walk-forward / out-of-sample split was run (this was the baseline only).
   Next, if the owner wants: forward paper signals, and the unified four-strategy test.
+
+## EXP-TP2 (2026-12-04): Strategy 4 SELL mirror (trend pullback in a D1 downtrend), one real-data run
+- **Why**: owner asked why overnight drops give no signal (live strategies are BUY only except London
+  breakout) and approved testing a SELL version of Strategy 4. Research only; not added to live signals.
+- **Hypothesis (written before the run)**: in a D1 downtrend (EMA50 < EMA200), an H4 candle that rallies
+  up to EMA20 and closes below the previous H4 low marks the end of the rally, so SELLs there beat random
+  SELLs at H4 closes in the same downtrend.
+- **Rules**: an exact mirror of EXP-TP1 / `config/trendpullback.yaml` v1.0.0 (same-candle touch, 1.5 x H4 ATR
+  stop, 2R, break-even at 1R, max 30 H4 bars, Friday 16:45 NY close, filters off). Nothing tuned. Implemented
+  by running the unchanged BUY rules on ask prices reflected through zero (`trendpullback/sell_mirror.py`):
+  SELL entry at the real bid, exits at the real ask. GUESS: EMAs/touch are on the ask, not the bid (~0.1-0.3 shift).
+- **Data/costs**: owner's MT5 XAUUSD M5 2015-01-02 to 2026-12-03 13:00 UTC (836,514 bars, ~70k per year,
+  0 duplicate times, 0 bad OHLC). Spread = bar spread floored at 0.08, commission 0, no swap, no extra slippage.
+  Sanity check: the BUY command on the same file reproduces EXP-TP1 2023+ exactly (101 trades, PF 1.605, +24.1R).
+- **Command**: `python -m quant_engine.trendpullback backtest-sell --m5 data/raw/XAUUSD/M5.parquet --out reports/trendpullback_sell`
+  (output committed: reports/trendpullback_sell/report.json, trades.csv).
+- **Result, 2023+ (primary)**: 9 trades (all in 2026), win 22%, PF 0.67, -0.22R/trade, -2.0R, max DD 3.0R.
+  Random SELLs with the same exits averaged +1.4R; the strategy beat only 30% of 20 random runs.
+  No SELL signal at all in 2023-2025 (D1 was in an uptrend).
+- **Full history (secondary)**: 50 trades, PF 1.55, +0.22R, +11.1R, max DD 6.5R (3.2%), beat 90% of random runs.
+  2015-2019: 14 trades +7.4R (all 2018). 2020-2022: 27 trades +5.6R (2021 +5.5R, 2022 +0.2R).
+- **$500 account**: 0 executable trades; every signal UNSIZABLE (median stop $46.78 since 2023, so 0.01 lot
+  risks ~9% of $500).
+- **Coverage of the owner's overnight drop**: the data ends 2026-12-03 13:00 UTC, so the move after that is not
+  in this test. The D1 trend was down at the end of the data, so the mirror was "armed"; its two latest SELLs
+  (2026-11-23, 2026-12-01, both Asia session) were stopped out.
+- **Classification (rulebook)**: REJECTED. It fails the primary 2023+ window (negative, worse than random SELLs),
+  has far fewer than 200 trades in 12 years (50), and the positive full-history result comes from 2018 and 2021.
