@@ -592,3 +592,14 @@ Reading Q (10 pips = $10, 20 pips = $20): 2023+ PF 1.08 / 1.22 (+14.1R / +44.2R,
 PF 0.82 / 0.83, 2015-2020 PF 0.55 / 0.59: the same pattern as the range target (only the 2023+ gold
 rally helps, not significant). All 32 version-sides lose over the full history; none passes.
 Classification: REJECTED (both pip readings).
+
+## EXP-028c plan (2026-12-07, written before the run): same bounce, thirds at 1R / 2R / 3R
+Owner (07 Dec): "SL below the main candle that made the rejection at the Asian low; TP1 1R, TP2 2R,
+TP3 3R." The stop is unchanged from EXP-028 (signal candle low - 0.02%; mirror for sells), and R is
+the distance from the actual entry to that stop.
+- Exit: close 1/3 at 1R, 1/3 at 2R, 1/3 at 3R; anything left closes at 16:00 NY.
+- Variant S0 (primary, the owner's literal rule): the stop stays at the original level.
+- Variant BE: after TP1 the stop moves to the entry price (like the live London exit).
+- Same entry rules C1 / C2, with / without H4 trend, BUY / SELL separately, same costs and windows.
+- Bar order is conservative: on each M5 bar the stop in force at the bar's start is checked first,
+  then the targets (several targets can fill on one bar). Primary: C1 + H4 + BUY + S0.
