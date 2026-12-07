@@ -503,3 +503,42 @@ Classification: A REJECTED (loses in development and validation, 2023+ PF 1.06 i
 direction, sell side loses). B REJECTED (loses in development, 2023+ PF 1.08 fails the 1.3 screen and is
 not significant, sell side loses). Neither goes to live signals. Again, the only gains in both are
 2024-2026 BUY trades during the gold bull run.
+
+## EXP-028 plan (2026-12-07, written before any code or run): buy the bounce off the Asian range low
+Owner's question (07 Dec): the live London breakout setup had range 3,753.18-3,800.33 and H4 bullish
+(buy stop above 3,801). Price fell to about 3,753 and bounced. "If price goes to 3,753 and pulls back,
+it is support: can we buy there and target 3,801?"
+
+**Hypothesis.** After the Asian range is complete, a rejection of the range low (price trades at or
+through it, then an M5 candle closes back inside / bullish) marks support that holds often enough for a
+long with a stop just under the rejection low to reach the range high (or 2R) with positive expectancy
+after costs. The sell side is the mirror (rejection of the range high, target the range low). The prior
+is LOW: EXP-027 B (same London-hours sweep-and-close-back rule, EMA200 filter, 3R target) was rejected,
+and the 30-minute sweep studies of 2026-11-26 found nothing. New ingredients here: (1) the target is
+the other side of the range, as the owner proposes, instead of a fixed 3R; (2) the H4 trend filter of the
+live London signal instead of an M5 EMA200; (3) a "touch + bullish close" confirmation that does not
+need a break of the low.
+
+**Rules (fixed).**
+- Asian range = high/low of M5 candles 20:00-01:00 New York (same as live London, needs >= 50 candles).
+- Window: signal candles that close 01:05-12:00 New York, at most one BUY and one SELL per trading day
+  (the first qualifying candle of each side). Entry = next M5 open (+ spread for buys). Flat 16:00 NY.
+- Confirmation C1 "wick reclaim": BUY candle low < range low and close > range low. SELL mirror on the high.
+- Confirmation C2 "touch + bullish close": BUY candle low <= range low + 10% of the range width, close >
+  open and close > range low. SELL mirror. A candle that also qualifies on the other side is skipped.
+- Stop: BUY = signal candle low - 0.02% of price (live London buffer); SELL = high + 0.02%. Never moved.
+- Target T-range: the other side of the range (BUY: range high; SELL: range low). Target T-2R: fixed 2R.
+  A signal whose entry is already beyond the target is skipped.
+- Filter F0 none; F-H4: BUY only when the live H4 trend (EMA50, 10-bar slope >= 0.5 ATR, as engine) is
+  bullish at 01:00 NY, SELL only when bearish. H4 candles are built from M5 in broker alignment
+  (checked: identical to the MT5 H4 file where both exist).
+- Costs: spread max(bar spread, $0.08), no commission, no swap (trades close the same day).
+- 8 versions (C1/C2 x T-range/T-2R x F0/F-H4), each reported for buys and sells separately. The primary
+  version, named in advance, is C1 + T-range + F-H4 BUY (the owner's idea on the owner's day).
+- Windows: 2023+ main, full history 2015+ secondary, plus 2015-2020 and 2021-2022 and each year.
+- Control for the primary version: placebo buys on the same days at a random candle of the same window
+  with the same stop and target distances (200 draws); the real version must beat 95% of them.
+- Pass (VALIDATED FOR PAPER needs all): 2023+ PF > 1.3, >= 200 trades or clearly flagged if fewer, not
+  losing on 2015-2020, beats the placebo, and its neighbours (other confirmation, other target) agree in
+  sign. Otherwise RESEARCH REQUIRED (positive but unproven) or REJECTED.
+- $500 / 0.5%: executable when stop distance x $1 per $1 (0.01 lot) <= $2.50.
