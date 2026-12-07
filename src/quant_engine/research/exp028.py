@@ -171,6 +171,10 @@ def placebo(df: pd.DataFrame, trades: pd.DataFrame, sp: SimParams, r: Rules) -> 
 VERSIONS = {f"{c}_{t}_{f}": (c, f == "H4", t == "range")
             for c in ("C1", "C2") for t in ("range", "2R") for f in ("all", "H4")}
 PRIMARY = "C1_range_H4"
+# EXP-028b: fixed targets from the entry. P = 1 pip $0.10 (primary), Q = 1 pip $1.
+FIXED_TARGETS = {"P10pip": 1.0, "P20pip": 2.0, "Q10pip": 10.0, "Q20pip": 20.0}
+FIXED_VERSIONS = {f"{c}_{t}_{f}": (c, f == "H4", d)
+                  for c in ("C1", "C2") for t, d in FIXED_TARGETS.items() for f in ("all", "H4")}
 
 
 def run(m5: pd.DataFrame, r: Rules = Rules(), with_placebo: bool = True) -> dict:
@@ -181,6 +185,15 @@ def run(m5: pd.DataFrame, r: Rules = Rules(), with_placebo: bool = True) -> dict
     out = {}
     for name, (conf, filt, lvl) in VERSIONS.items():
         sig = signals(df, r, conf, filt, lvl, h4)
+        t = simulate(df, sig, sp, stop_from_level=True)
+        res = {"trades": t, "both": windows(t)}
+        for side in ("BUY", "SELL"):
+            res[side] = windows(t[t["direction"] == side]) if len(t) else {}
+        if len(t):
+            res["median_target_r"] = round(float(t["tp_r"].median()), 2)
+        out[name] = res
+    for name, (conf, filt, dist) in FIXED_VERSIONS.items():
+        sig = signals(df, r, conf, filt, False, h4).assign(tp_dist=dist)
         t = simulate(df, sig, sp, stop_from_level=True)
         res = {"trades": t, "both": windows(t)}
         for side in ("BUY", "SELL"):

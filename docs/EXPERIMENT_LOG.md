@@ -571,3 +571,24 @@ in any main window; 2015-2020 loses in all 16 version-sides.
 
 Classification: REJECTED (fails PF > 1.3, loses in development, no neighbour is better, sells lose).
 Nothing changes in live signals.
+
+## EXP-028b plan (2026-12-07, written before the run): same bounce, fixed 10 / 20 pip target
+Owner (07 Dec): "I don't need the target as the Asian high, I want to reach 10 to 20 pips."
+Same entry, stop, window, filters and costs as EXP-028 (C1 / C2, with / without H4 trend, BUY and SELL
+separately). Only the target changes: a fixed distance from the actual entry price.
+- Pip reading P (primary): 1 pip = $0.10 (MT5 gold quotes 2 decimals; the usual retail convention and
+  the one the owner used on 2026-11-26 with TP1 10 pips / TP2 20 pips): targets $1.00 and $2.00.
+- Pip reading Q (secondary): 1 pip = $1.00: targets $10 and $20.
+Primary version: C1 + H4 + BUY + $1 and $2. Pass rule as in EXP-028 (2023+ PF > 1.3, not losing in
+2015-2020, both readings reported). R is still measured against the stop under the signal candle.
+
+## EXP-028b result (2026-12-07, same data and run as EXP-028; output in reports/exp028/*pip*)
+Primary C1 + H4 + BUY (2023+ / full):
+- 10 pips = $1: 247 tr, win 63.6%, PF 0.70, -0.108R, -26.6R / 661 tr, win 53.4%, PF 0.63, -112.9R.
+- 20 pips = $2: 247 tr, win 51.8%, PF 0.80, -0.096R, -23.7R / 661 tr, win 41.9%, PF 0.75, -95.8R.
+Median stop $2.49 (2023+), so $1 needs about 72% wins to break even and $2 about 56%.
+Sizable on $500 (125 of 247): $1 target PF 0.75, $2 target PF 0.78 since 2023.
+Reading Q (10 pips = $10, 20 pips = $20): 2023+ PF 1.08 / 1.22 (+14.1R / +44.2R, t 0.42 / 0.97), full
+PF 0.82 / 0.83, 2015-2020 PF 0.55 / 0.59: the same pattern as the range target (only the 2023+ gold
+rally helps, not significant). All 32 version-sides lose over the full history; none passes.
+Classification: REJECTED (both pip readings).

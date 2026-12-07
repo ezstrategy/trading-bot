@@ -147,6 +147,9 @@ def simulate(df: pd.DataFrame, sig: pd.DataFrame, p: Params, stop_from_level: bo
             stop = entry - d * float(s["stop_dist"])
         risk = abs(entry - stop)
         tp_level = s.get("tp_level", np.nan) if hasattr(s, "get") else np.nan
+        tp_dist = s.get("tp_dist", np.nan) if hasattr(s, "get") else np.nan
+        if tp_dist is not None and np.isfinite(tp_dist):
+            tp_level = entry + d * float(tp_dist)  # fixed-distance target from the actual entry (EXP-028b)
         if tp_level is not None and np.isfinite(tp_level):
             tp = float(tp_level)  # level target (EXP-028); skip if entry is already beyond it
             if (tp - entry) * d <= 0:

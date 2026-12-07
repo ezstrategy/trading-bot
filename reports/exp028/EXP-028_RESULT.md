@@ -57,4 +57,21 @@ It is a close cousin. B used almost the same range, the same "wick below, close 
 - The trouble is that the same picture also appears on days when the low then breaks for real. From the chart in the moment, you can't tell which kind of day it is. Across 657 such days, the bounce reached the range high about 1 time in 5, and the other 4 times the stop under the low was hit.
 - So today's bounce was real, but it is not a repeatable edge on its own. My price data stops on 3 Dec, so I couldn't check today's candles.
 
+## Follow-up: fixed 10 and 20 pip targets (EXP-028b)
+Same entry and stop as above (H4 bullish, buys); only the target changes. Main reading: 1 pip = $0.10, the usual MT5 gold convention, so 10 pips = $1 and 20 pips = $2.
+
+| target | period | trades | win rate | profit factor | avg R | net R |
+|---|---|---|---|---|---|---|
+| 10 pips ($1) | 2023+ | 247 | 63.6% | 0.70 | -0.11 | -26.6R |
+| 10 pips ($1) | full | 661 | 53.4% | 0.63 | -0.17 | -112.9R |
+| 20 pips ($2) | 2023+ | 247 | 51.8% | 0.80 | -0.10 | -23.7R |
+| 20 pips ($2) | full | 661 | 41.9% | 0.75 | -0.15 | -95.8R |
+
+- **Why it loses with a good win rate:** the stop under the bounce candle is about $2.50, bigger than a $1 target. A $1 target needs about 72% wins to break even, and it gets 64%. A $2 target needs about 56%, and it gets 52%.
+- **On $500, sizable trades only:** 125 since 2023. The $1 target has PF 0.75 and the $2 target has PF 0.78.
+- **Other reading (1 pip = $1, so targets of $10 and $20):** since 2023, PF 1.08 and 1.22, but neither is statistically significant. Over the full history, PF 0.82 and 0.83, and 2015-2020 loses. This is the same pattern as the range target: only the 2023+ gold rally helps.
+- The touch version and the mirror sells are no better. All 32 combinations lose over the full history.
+
+**Verdict for the 10-20 pip version: REJECTED.**
+
 Code and output: `src/quant_engine/research/exp028.py`, `reports/exp028/`, `tests/test_exp028.py`.

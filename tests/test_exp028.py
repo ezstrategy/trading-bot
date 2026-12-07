@@ -56,3 +56,11 @@ def test_h4_alignment_is_broker_time():
     h4 = h4_from_m5(df)
     # Winter: broker H4 candles open at 22:00, 02:00, 06:00, ... UTC
     assert set(h4["time"].dt.hour) <= {22, 2, 6, 10, 14, 18}
+
+
+def test_fixed_pip_target_from_actual_entry():
+    df = prepare(_day())
+    s = signals(df, Rules(), "C1", False, False).assign(tp_dist=1.0)
+    t = simulate(df, s[s["direction"] == 1], Params(), stop_from_level=True)
+    row = t.iloc[0]
+    assert abs(row["tp"] - (row["entry"] + 1.0)) < 1e-9  # $1 = 10 pips at $0.10 per pip
