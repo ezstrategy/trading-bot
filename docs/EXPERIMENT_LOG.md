@@ -503,3 +503,112 @@ Classification: A REJECTED (loses in development and validation, 2023+ PF 1.06 i
 direction, sell side loses). B REJECTED (loses in development, 2023+ PF 1.08 fails the 1.3 screen and is
 not significant, sell side loses). Neither goes to live signals. Again, the only gains in both are
 2024-2026 BUY trades during the gold bull run.
+
+## EXP-028 plan (2026-12-07, written before any code or run): buy the bounce off the Asian range low
+Owner's question (07 Dec): the live London breakout setup had range 3,753.18-3,800.33 and H4 bullish
+(buy stop above 3,801). Price fell to about 3,753 and bounced. "If price goes to 3,753 and pulls back,
+it is support: can we buy there and target 3,801?"
+
+**Hypothesis.** After the Asian range is complete, a rejection of the range low (price trades at or
+through it, then an M5 candle closes back inside / bullish) marks support that holds often enough for a
+long with a stop just under the rejection low to reach the range high (or 2R) with positive expectancy
+after costs. The sell side is the mirror (rejection of the range high, target the range low). The prior
+is LOW: EXP-027 B (same London-hours sweep-and-close-back rule, EMA200 filter, 3R target) was rejected,
+and the 30-minute sweep studies of 2026-11-26 found nothing. New ingredients here: (1) the target is
+the other side of the range, as the owner proposes, instead of a fixed 3R; (2) the H4 trend filter of the
+live London signal instead of an M5 EMA200; (3) a "touch + bullish close" confirmation that does not
+need a break of the low.
+
+**Rules (fixed).**
+- Asian range = high/low of M5 candles 20:00-01:00 New York (same as live London, needs >= 50 candles).
+- Window: signal candles that close 01:05-12:00 New York, at most one BUY and one SELL per trading day
+  (the first qualifying candle of each side). Entry = next M5 open (+ spread for buys). Flat 16:00 NY.
+- Confirmation C1 "wick reclaim": BUY candle low < range low and close > range low. SELL mirror on the high.
+- Confirmation C2 "touch + bullish close": BUY candle low <= range low + 10% of the range width, close >
+  open and close > range low. SELL mirror. A candle that also qualifies on the other side is skipped.
+- Stop: BUY = signal candle low - 0.02% of price (live London buffer); SELL = high + 0.02%. Never moved.
+- Target T-range: the other side of the range (BUY: range high; SELL: range low). Target T-2R: fixed 2R.
+  A signal whose entry is already beyond the target is skipped.
+- Filter F0 none; F-H4: BUY only when the live H4 trend (EMA50, 10-bar slope >= 0.5 ATR, as engine) is
+  bullish at 01:00 NY, SELL only when bearish. H4 candles are built from M5 in broker alignment
+  (checked: identical to the MT5 H4 file where both exist).
+- Costs: spread max(bar spread, $0.08), no commission, no swap (trades close the same day).
+- 8 versions (C1/C2 x T-range/T-2R x F0/F-H4), each reported for buys and sells separately. The primary
+  version, named in advance, is C1 + T-range + F-H4 BUY (the owner's idea on the owner's day).
+- Windows: 2023+ main, full history 2015+ secondary, plus 2015-2020 and 2021-2022 and each year.
+- Control for the primary version: placebo buys on the same days at a random candle of the same window
+  with the same stop and target distances (200 draws); the real version must beat 95% of them.
+- Pass (VALIDATED FOR PAPER needs all): 2023+ PF > 1.3, >= 200 trades or clearly flagged if fewer, not
+  losing on 2015-2020, beats the placebo, and its neighbours (other confirmation, other target) agree in
+  sign. Otherwise RESEARCH REQUIRED (positive but unproven) or REJECTED.
+- $500 / 0.5%: executable when stop distance x $1 per $1 (0.01 lot) <= $2.50.
+
+## EXP-028 result (2026-12-07, run once on MT5 XAUUSD M5 2015-01-02 to 2026-12-03 13:00 UTC; output in reports/exp028/)
+Same data file as EXP-027 (quality report unchanged; nothing patched). Placebo: 200 draws, seed 28.
+
+Primary version C1 + range-high target + H4 filter, BUY (owner's idea):
+
+| window | trades | PF | R/trade | net R | max DD | win % | t |
+|---|---|---|---|---|---|---|---|
+| 2015-2020 | 307 | 0.65 | -0.279 | -85.8 | 90.1R | 19.5 | -3.03 |
+| 2021-2022 | 105 | 1.02 | +0.014 | +1.4 | 12.0R | 21.9 | 0.07 |
+| 2023+ (main) | 245 | 1.05 | +0.036 | +8.8 | 23.1R | 22.4 | 0.25 |
+| full | 657 | 0.85 | -0.115 | -75.5 | 96.2R | 21.0 | -1.49 |
+
+By year: 2015 -16.9, 2016 -28.3, 2017 -24.0, 2018 -10.4, 2019 +4.7, 2020 -11.0, 2021 +1.8, 2022 -0.4,
+2023 +11.7, 2024 -0.2, 2025 +2.1, 2026 -4.8. Exits: 79% stop, 19% target, 2% flat. Median target 4.35R.
+Placebo (random candle same day, same stop and target distance): 2023+ actual +8.8R vs placebo mean
+-62.7R (p 0.02); full -75.5R vs -186.2R (p 0.00). The rejection candle times entries better than random,
+but not well enough to pay the spread and the losses.
+$500: median stop $2.49 (2023+), 125 of 245 executable; executable 2023+ +10.7R PF 1.11, full -65.6R.
+Sells of the same version: 2023+ 148 tr PF 0.72 -35.6R; full PF 0.71 -127R.
+
+All eight versions, 2023+ BUY / SELL PF (full BUY / SELL PF): C1 range all 0.89/1.01 (0.79/0.83);
+C1 range H4 1.05/0.72 (0.85/0.71); C1 2R all 0.79/0.93 (0.73/0.74); C1 2R H4 0.93/0.82 (0.79/0.64);
+C2 range all 0.99/0.82 (0.82/0.75); C2 range H4 0.99/0.82 (0.86/0.76); C2 2R all 0.97/0.92 (0.79/0.72);
+C2 2R H4 1.09/0.96 (0.88/0.72). Every version loses on full history on both sides; none reaches PF 1.3
+in any main window; 2015-2020 loses in all 16 version-sides.
+
+Classification: REJECTED (fails PF > 1.3, loses in development, no neighbour is better, sells lose).
+Nothing changes in live signals.
+
+## EXP-028b plan (2026-12-07, written before the run): same bounce, fixed 10 / 20 pip target
+Owner (07 Dec): "I don't need the target as the Asian high, I want to reach 10 to 20 pips."
+Same entry, stop, window, filters and costs as EXP-028 (C1 / C2, with / without H4 trend, BUY and SELL
+separately). Only the target changes: a fixed distance from the actual entry price.
+- Pip reading P (primary): 1 pip = $0.10 (MT5 gold quotes 2 decimals; the usual retail convention and
+  the one the owner used on 2026-11-26 with TP1 10 pips / TP2 20 pips): targets $1.00 and $2.00.
+- Pip reading Q (secondary): 1 pip = $1.00: targets $10 and $20.
+Primary version: C1 + H4 + BUY + $1 and $2. Pass rule as in EXP-028 (2023+ PF > 1.3, not losing in
+2015-2020, both readings reported). R is still measured against the stop under the signal candle.
+
+## EXP-028b result (2026-12-07, same data and run as EXP-028; output in reports/exp028/*pip*)
+Primary C1 + H4 + BUY (2023+ / full):
+- 10 pips = $1: 247 tr, win 63.6%, PF 0.70, -0.108R, -26.6R / 661 tr, win 53.4%, PF 0.63, -112.9R.
+- 20 pips = $2: 247 tr, win 51.8%, PF 0.80, -0.096R, -23.7R / 661 tr, win 41.9%, PF 0.75, -95.8R.
+Median stop $2.49 (2023+), so $1 needs about 72% wins to break even and $2 about 56%.
+Sizable on $500 (125 of 247): $1 target PF 0.75, $2 target PF 0.78 since 2023.
+Reading Q (10 pips = $10, 20 pips = $20): 2023+ PF 1.08 / 1.22 (+14.1R / +44.2R, t 0.42 / 0.97), full
+PF 0.82 / 0.83, 2015-2020 PF 0.55 / 0.59: the same pattern as the range target (only the 2023+ gold
+rally helps, not significant). All 32 version-sides lose over the full history; none passes.
+Classification: REJECTED (both pip readings).
+
+## EXP-028c plan (2026-12-07, written before the run): same bounce, thirds at 1R / 2R / 3R
+Owner (07 Dec): "SL below the main candle that made the rejection at the Asian low; TP1 1R, TP2 2R,
+TP3 3R." The stop is unchanged from EXP-028 (signal candle low - 0.02%; mirror for sells), and R is
+the distance from the actual entry to that stop.
+- Exit: close 1/3 at 1R, 1/3 at 2R, 1/3 at 3R; anything left closes at 16:00 NY.
+- Variant S0 (primary, the owner's literal rule): the stop stays at the original level.
+- Variant BE: after TP1 the stop moves to the entry price (like the live London exit).
+- Same entry rules C1 / C2, with / without H4 trend, BUY / SELL separately, same costs and windows.
+- Bar order is conservative: on each M5 bar the stop in force at the bar's start is checked first,
+  then the targets (several targets can fill on one bar). Primary: C1 + H4 + BUY + S0.
+
+## EXP-028c result (2026-12-07, same data; output in reports/exp028/*thirds*)
+Primary C1 + H4 + BUY, thirds at 1R/2R/3R, stop kept (S0): 2023+ 247 tr, PF 0.93, -0.042R, -10.3R,
+DD 16.4R, "win" (net R > 0) 32.4%; full 661 tr, PF 0.75, -104.8R; 2015-2020 PF 0.61. TP1 reached 44.9%
+of 2023+ trades (TP2 30.8%, TP3 23.1%); 61% stop out before 1R. Losing in 10 of 12 years.
+BE variant (stop to entry after TP1): 2023+ PF 0.84, -21.8R, win 45.3%; full PF 0.70, -117.0R.
+Sizable on $500 (125 of 247 since 2023): S0 PF 0.89, BE PF 0.78. Sells: 2023+ PF 0.83 (S0) / 0.85 (BE).
+Best of all 16 version-sides: C2 + H4 + BUY + S0, 2023+ PF 1.04 (+5.3R), full PF 0.84.
+Classification: REJECTED.

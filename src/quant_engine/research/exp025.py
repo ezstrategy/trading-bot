@@ -146,7 +146,16 @@ def simulate(df: pd.DataFrame, sig: pd.DataFrame, p: Params, stop_from_level: bo
         else:
             stop = entry - d * float(s["stop_dist"])
         risk = abs(entry - stop)
-        tp = entry + d * p.target_r * risk
+        tp_level = s.get("tp_level", np.nan) if hasattr(s, "get") else np.nan
+        tp_dist = s.get("tp_dist", np.nan) if hasattr(s, "get") else np.nan
+        if tp_dist is not None and np.isfinite(tp_dist):
+            tp_level = entry + d * float(tp_dist)  # fixed-distance target from the actual entry (EXP-028b)
+        if tp_level is not None and np.isfinite(tp_level):
+            tp = float(tp_level)  # level target (EXP-028); skip if entry is already beyond it
+            if (tp - entry) * d <= 0:
+                continue
+        else:
+            tp = entry + d * p.target_r * risk
         exit_px, reason, j = None, "flat", i
         for j in range(i, n):
             if days[j] != days[i] or (p.flat_ny_hour * 60 <= nym[j] < 18 * 60):
@@ -175,6 +184,7 @@ def simulate(df: pd.DataFrame, sig: pd.DataFrame, p: Params, stop_from_level: bo
         rows.append({"signal_close": s["close_time"], "day": s["day"], "direction": "BUY" if d == 1 else "SELL",
                      "entry_time": df["time"].iat[i], "entry": entry, "stop": stop, "tp": tp,
                      "exit_time": df["time"].iat[j], "exit": exit_px, "reason": reason, "r": r, "stop_usd": risk,
+                     "tp_r": (tp - entry) * d / risk,
                      "executable": risk * p.usd_per_point_min_lot <= p.risk_usd})
     return pd.DataFrame(rows)
 
