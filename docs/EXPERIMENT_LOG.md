@@ -542,3 +542,32 @@ need a break of the low.
   losing on 2015-2020, beats the placebo, and its neighbours (other confirmation, other target) agree in
   sign. Otherwise RESEARCH REQUIRED (positive but unproven) or REJECTED.
 - $500 / 0.5%: executable when stop distance x $1 per $1 (0.01 lot) <= $2.50.
+
+## EXP-028 result (2026-12-07, run once on MT5 XAUUSD M5 2015-01-02 to 2026-12-03 13:00 UTC; output in reports/exp028/)
+Same data file as EXP-027 (quality report unchanged; nothing patched). Placebo: 200 draws, seed 28.
+
+Primary version C1 + range-high target + H4 filter, BUY (owner's idea):
+
+| window | trades | PF | R/trade | net R | max DD | win % | t |
+|---|---|---|---|---|---|---|---|
+| 2015-2020 | 307 | 0.65 | -0.279 | -85.8 | 90.1R | 19.5 | -3.03 |
+| 2021-2022 | 105 | 1.02 | +0.014 | +1.4 | 12.0R | 21.9 | 0.07 |
+| 2023+ (main) | 245 | 1.05 | +0.036 | +8.8 | 23.1R | 22.4 | 0.25 |
+| full | 657 | 0.85 | -0.115 | -75.5 | 96.2R | 21.0 | -1.49 |
+
+By year: 2015 -16.9, 2016 -28.3, 2017 -24.0, 2018 -10.4, 2019 +4.7, 2020 -11.0, 2021 +1.8, 2022 -0.4,
+2023 +11.7, 2024 -0.2, 2025 +2.1, 2026 -4.8. Exits: 79% stop, 19% target, 2% flat. Median target 4.35R.
+Placebo (random candle same day, same stop and target distance): 2023+ actual +8.8R vs placebo mean
+-62.7R (p 0.02); full -75.5R vs -186.2R (p 0.00). The rejection candle times entries better than random,
+but not well enough to pay the spread and the losses.
+$500: median stop $2.49 (2023+), 125 of 245 executable; executable 2023+ +10.7R PF 1.11, full -65.6R.
+Sells of the same version: 2023+ 148 tr PF 0.72 -35.6R; full PF 0.71 -127R.
+
+All eight versions, 2023+ BUY / SELL PF (full BUY / SELL PF): C1 range all 0.89/1.01 (0.79/0.83);
+C1 range H4 1.05/0.72 (0.85/0.71); C1 2R all 0.79/0.93 (0.73/0.74); C1 2R H4 0.93/0.82 (0.79/0.64);
+C2 range all 0.99/0.82 (0.82/0.75); C2 range H4 0.99/0.82 (0.86/0.76); C2 2R all 0.97/0.92 (0.79/0.72);
+C2 2R H4 1.09/0.96 (0.88/0.72). Every version loses on full history on both sides; none reaches PF 1.3
+in any main window; 2015-2020 loses in all 16 version-sides.
+
+Classification: REJECTED (fails PF > 1.3, loses in development, no neighbour is better, sells lose).
+Nothing changes in live signals.
