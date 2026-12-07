@@ -168,11 +168,76 @@ def placebo(df: pd.DataFrame, trades: pd.DataFrame, sp: SimParams, r: Rules) -> 
     return out
 
 
+def simulate_thirds(df: pd.DataFrame, sig: pd.DataFrame, sp: SimParams, move_to_be: bool,
+                    targets: tuple[float, ...] = (1.0, 2.0, 3.0)) -> pd.DataFrame:
+    """EXP-028c: close equal parts at each R target; optional stop to entry after the first target.
+
+    Entry next M5 open (+ spread for buys), stop from ``stop_level``, flat 16:00 New York. On each bar the
+    stop in force at the bar's start is checked first (conservative), then the targets in order.
+    """
+    o, h, l, c = (df[k].to_numpy() for k in ("open", "high", "low", "close"))
+    spr = np.maximum(df["spread"].to_numpy() * sp.point, sp.min_spread)
+    nym = (df["ny"].dt.hour * 60 + df["ny"].dt.minute).to_numpy()
+    flat = (nym >= sp.flat_ny_hour * 60) & (nym < 18 * 60)
+    days = df["day"].to_numpy()
+    n, part = len(df), 1.0 / len(targets)
+    rows = []
+    for _, s in sig.iterrows():
+        i = int(s["entry_idx"])
+        if i >= n or days[i] != np.datetime64(s["day"]) or flat[i]:
+            continue
+        d = int(s["direction"])
+        entry = o[i] + spr[i] if d == 1 else o[i]
+        stop = float(s["stop_level"])
+        risk = (entry - stop) * d
+        if risk <= 0:
+            continue
+        tps = [entry + d * t * risk for t in targets]
+        left, k, r, reason, j, done = 1.0, 0, 0.0, "flat", i, False
+        for j in range(i, n):
+            if days[j] != days[i] or flat[j]:
+                if days[j] != days[i]:
+                    j -= 1
+                    px = c[j] if d == 1 else c[j] + spr[j]
+                else:
+                    px = o[j] if d == 1 else o[j] + spr[j]
+                r += left * (px - entry) * d / risk
+                done = True
+                break
+            lo, hi = (l[j], h[j]) if d == 1 else (l[j] + spr[j], h[j] + spr[j])
+            if (d == 1 and lo <= stop) or (d == -1 and hi >= stop):
+                r += left * (stop - entry) * d / risk
+                reason, done = ("stop" if k == 0 else f"stop_after_tp{k}"), True
+                break
+            while k < len(tps) and ((d == 1 and hi >= tps[k]) or (d == -1 and lo <= tps[k])):
+                r += part * targets[k]
+                left -= part
+                k += 1
+                if k == 1 and move_to_be:
+                    stop = entry
+            if k == len(tps):
+                reason, done = "tp3", True
+                break
+        if not done:
+            continue  # still open at data end
+        if reason == "flat" and k:
+            reason = f"flat_after_tp{k}"
+        rows.append({"signal_close": s["close_time"], "day": s["day"], "direction": "BUY" if d == 1 else "SELL",
+                     "entry_time": df["time"].iat[i], "entry": entry, "stop": float(s["stop_level"]),
+                     "exit_time": df["time"].iat[j], "reason": reason, "targets_hit": k, "r": r,
+                     "stop_usd": risk, "tp_r": targets[-1],
+                     "executable": risk * sp.usd_per_point_min_lot <= sp.risk_usd})
+    return pd.DataFrame(rows)
+
+
 VERSIONS = {f"{c}_{t}_{f}": (c, f == "H4", t == "range")
             for c in ("C1", "C2") for t in ("range", "2R") for f in ("all", "H4")}
 PRIMARY = "C1_range_H4"
 # EXP-028b: fixed targets from the entry. P = 1 pip $0.10 (primary), Q = 1 pip $1.
 FIXED_TARGETS = {"P10pip": 1.0, "P20pip": 2.0, "Q10pip": 10.0, "Q20pip": 20.0}
+# EXP-028c: thirds at 1R/2R/3R; S0 = stop stays (primary), BE = stop to entry after TP1.
+THIRDS_VERSIONS = {f"{c}_thirds{x}_{f}": (c, f == "H4", x == "BE")
+                   for c in ("C1", "C2") for x in ("S0", "BE") for f in ("all", "H4")}
 FIXED_VERSIONS = {f"{c}_{t}_{f}": (c, f == "H4", d)
                   for c in ("C1", "C2") for t, d in FIXED_TARGETS.items() for f in ("all", "H4")}
 
@@ -200,6 +265,15 @@ def run(m5: pd.DataFrame, r: Rules = Rules(), with_placebo: bool = True) -> dict
             res[side] = windows(t[t["direction"] == side]) if len(t) else {}
         if len(t):
             res["median_target_r"] = round(float(t["tp_r"].median()), 2)
+        out[name] = res
+    for name, (conf, filt, be) in THIRDS_VERSIONS.items():
+        sig = signals(df, r, conf, filt, False, h4)
+        t = simulate_thirds(df, sig, sp, be)
+        res = {"trades": t, "both": windows(t)}
+        for side in ("BUY", "SELL"):
+            res[side] = windows(t[t["direction"] == side]) if len(t) else {}
+        if len(t):
+            res["exits"] = {k: round(float(v), 3) for k, v in t["reason"].value_counts(normalize=True).items()}
         out[name] = res
     if with_placebo:
         pt = out[PRIMARY]["trades"]

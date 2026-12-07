@@ -74,4 +74,21 @@ Same entry and stop as above (H4 bullish, buys); only the target changes. Main r
 
 **Verdict for the 10-20 pip version: REJECTED.**
 
+## Follow-up 2: TP1 1R, TP2 2R, TP3 3R (EXP-028c)
+The stop is the same as in all tests above: just under the low of the rejection candle at the Asian low. A third of the position closes at each target. Buys only, with H4 bullish.
+
+| exit plan | period | trades | trades in profit | profit factor | avg R | net R |
+|---|---|---|---|---|---|---|
+| stop stays where it is | 2023+ | 247 | 32.4% | 0.93 | -0.04 | -10.3R |
+| stop stays where it is | full | 661 | 28.7% | 0.75 | -0.16 | -104.8R |
+| stop to entry after TP1 | 2023+ | 247 | 45.3% | 0.84 | -0.09 | -21.8R |
+| stop to entry after TP1 | full | 661 | 40.4% | 0.70 | -0.18 | -117.0R |
+
+- **The core problem:** about 6 trades in 10 hit the stop before reaching even 1R. Since 2023, TP1 is reached 45% of the time, TP2 31% and TP3 23%.
+- Moving the stop to entry raises the share of trades in profit, but it gives away more of the later targets, so the total is worse.
+- **On $500, sizable trades only (125 since 2023):** PF 0.89 with the stop kept, PF 0.78 with the stop moved.
+- It lost money in 10 of the 12 years. The sells and the touch version are no better.
+
+**Verdict for the 1R / 2R / 3R version: REJECTED.**
+
 Code and output: `src/quant_engine/research/exp028.py`, `reports/exp028/`, `tests/test_exp028.py`.

@@ -603,3 +603,12 @@ the distance from the actual entry to that stop.
 - Same entry rules C1 / C2, with / without H4 trend, BUY / SELL separately, same costs and windows.
 - Bar order is conservative: on each M5 bar the stop in force at the bar's start is checked first,
   then the targets (several targets can fill on one bar). Primary: C1 + H4 + BUY + S0.
+
+## EXP-028c result (2026-12-07, same data; output in reports/exp028/*thirds*)
+Primary C1 + H4 + BUY, thirds at 1R/2R/3R, stop kept (S0): 2023+ 247 tr, PF 0.93, -0.042R, -10.3R,
+DD 16.4R, "win" (net R > 0) 32.4%; full 661 tr, PF 0.75, -104.8R; 2015-2020 PF 0.61. TP1 reached 44.9%
+of 2023+ trades (TP2 30.8%, TP3 23.1%); 61% stop out before 1R. Losing in 10 of 12 years.
+BE variant (stop to entry after TP1): 2023+ PF 0.84, -21.8R, win 45.3%; full PF 0.70, -117.0R.
+Sizable on $500 (125 of 247 since 2023): S0 PF 0.89, BE PF 0.78. Sells: 2023+ PF 0.83 (S0) / 0.85 (BE).
+Best of all 16 version-sides: C2 + H4 + BUY + S0, 2023+ PF 1.04 (+5.3R), full PF 0.84.
+Classification: REJECTED.

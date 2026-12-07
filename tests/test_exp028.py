@@ -64,3 +64,42 @@ def test_fixed_pip_target_from_actual_entry():
     t = simulate(df, s[s["direction"] == 1], Params(), stop_from_level=True)
     row = t.iloc[0]
     assert abs(row["tp"] - (row["entry"] + 1.0)) < 1e-9  # $1 = 10 pips at $0.10 per pip
+
+
+def _thirds_bars(path):
+    """Winter day with a C1 bounce at 06:00 UTC, then a scripted path of (high, low) per bar."""
+    df = _day()
+    k = 61
+    for n, (hi, lo) in enumerate(path):
+        df.loc[k + n, ["open", "high", "low", "close"]] = [101.0, hi, lo, 101.0]
+    df.loc[k + len(path):, ["open", "high", "low", "close"]] = 101.0
+    df.loc[k + 10, "high"] = 101.0  # remove the rally of _day()
+    return prepare(df)
+
+
+def test_thirds_all_targets():
+    from quant_engine.research.exp028 import simulate_thirds
+    df = _thirds_bars([(101.0, 101.0)])
+    s = signals(df, Rules(), "C1", False, False)
+    s = s[s["direction"] == 1]
+    entry = 101.0 + 0.08
+    risk = entry - float(s["stop_level"].iat[0])
+    df.loc[62, "high"] = entry + 3.1 * risk  # one bar fills all three targets
+    t = simulate_thirds(df, s, Params(), move_to_be=False)
+    assert t.iloc[0]["reason"] == "tp3" and abs(t.iloc[0]["r"] - 2.0) < 1e-9
+
+
+def test_thirds_be_vs_original_stop():
+    from quant_engine.research.exp028 import simulate_thirds
+    df = _thirds_bars([(101.0, 101.0)])
+    s = signals(df, Rules(), "C1", False, False)
+    s = s[s["direction"] == 1]
+    entry = 101.0 + 0.08
+    risk = entry - float(s["stop_level"].iat[0])
+    df.loc[62, "high"] = entry + 1.05 * risk   # TP1 only
+    df.loc[63, "low"] = entry - 0.5 * risk     # back below entry, not to the stop
+    df.loc[64, "low"] = entry - 1.5 * risk     # then through the original stop
+    be = simulate_thirds(df, s, Params(), move_to_be=True).iloc[0]
+    s0 = simulate_thirds(df, s, Params(), move_to_be=False).iloc[0]
+    assert abs(be["r"] - 1 / 3) < 1e-9 and be["reason"] == "stop_after_tp1"
+    assert abs(s0["r"] - (1 / 3 - 2 / 3)) < 1e-9
